@@ -93,8 +93,8 @@ def test_persistence_predictions_and_seeded_scores_equivalent(tmp_path):
     # of the downstream scoring callback.
     for key, value in est._trainModelOut.items():
         np.testing.assert_array_equal(np.asarray(loaded._trainModelOut[key]), np.asarray(value))
-    for key, value in est._testModelOut.items():
-        np.testing.assert_array_equal(np.asarray(loaded._testModelOut[key]), np.asarray(value))
+    for key, value in est._estimateModelOut.items():
+        np.testing.assert_array_equal(np.asarray(loaded._estimateModelOut[key]), np.asarray(value))
     np.testing.assert_array_equal(
         np.asarray(loaded.ScoreTrainSamples(_score, nSamples=6, rngSeed=19)), train
     )

@@ -26,8 +26,9 @@ def test_conjugate_global_posterior_mean_and_variance():
     # With n=4 and all y=2, posterior mean=8/5 and variance=1/5.
     data = {"x": jnp.zeros(4), "y": jnp.full((4,), 2.0)}
     est = Estimator(data, model_fn, GlobalPriorFn=global_prior, rngSeed=31)
-    est.Train([0, 1, 2, 3], likelihood_fn,
-              Nuts(numWarmup=150, numSamples=300, numChains=1, medianSamples=10))
+    est.Train(likelihood_fn,
+              Nuts(numWarmup=150, numSamples=300, numChains=1, medianSamples=10),
+              trainDataIdxs=[0, 1, 2, 3])
     samples = np.asarray(est._trainGlobals["mu"])
     assert samples.shape == (300,)
     assert abs(samples.mean() - 1.6) < 0.25
@@ -39,7 +40,8 @@ def test_nuts_seed_reproducibility():
     data = {"x": jnp.zeros(2), "y": jnp.ones(2)}
     def fit():
         est = Estimator(data, model_fn, GlobalPriorFn=global_prior, rngSeed=5)
-        est.Train([0, 1], likelihood_fn,
-                  Nuts(numWarmup=20, numSamples=30, numChains=1, medianSamples=5))
+        est.Train(likelihood_fn,
+                  Nuts(numWarmup=20, numSamples=30, numChains=1, medianSamples=5),
+                  trainDataIdxs=[0, 1])
         return np.asarray(est._trainGlobals["mu"])
     np.testing.assert_array_equal(fit(), fit())
