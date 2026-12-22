@@ -210,7 +210,7 @@ class Estimator():
             for name,value in modelOut.items(): npo.deterministic(f"__modelOutput__{name}",value)
         self._ApplyLikelihoodFn(TrainLikelihoodFn,globalParams,localZs,modelData,modelOut)
 
-    def _GenLocalZsEstimateing(self,cholesky,dataSize):
+    def _GenLocalZsEstimation(self,cholesky,dataSize):
         nLocal=len(self._localZNames)
         localZsRaw=npo.sample("__localZRaw__",dist.Normal(0.0,1.0).expand((dataSize,nLocal)))
         localZs=localZsRaw
@@ -220,7 +220,7 @@ class Estimator():
 
     def _RunMethodEstimate(self,EstimateLikelihoodFn,globalParams,cholesky,saveOutput,**modelData):
         dataLen=len(modelData[next(iter(modelData))])
-        localZs=self._GenLocalZsEstimateing(cholesky,dataLen) if self._localZNames else {}
+        localZs=self._GenLocalZsEstimation(cholesky,dataLen) if self._localZNames else {}
         for name,value in localZs.items(): npo.deterministic(f"__localZ__{name}",value)
         modelOut=vmap(self._ModelFn,in_axes=(None,0,0))(globalParams,localZs,modelData)
         if saveOutput:
