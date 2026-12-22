@@ -30,7 +30,8 @@ class Estimator():
         self._ClearTrainState()
         self._ClearEstimateState()
 
-    def Train(self,trainDataIdxs,TrainLikelihoodFn,Method,printSummary=False,rngSeed=None,saveLocalZs=True,saveModelOut=False):
+    def Train(self,TrainLikelihoodFn,Method,trainDataIdxs=None,printSummary=False,rngSeed=None,saveLocalZs=True,saveModelOut=False):
+        if trainDataIdxs is None: trainDataIdxs=np.arange(len(self._data[next(iter(self._data))]))
         Method=self._ResolveMethod(Method,estimate=False)
         self._ValidateTrain(trainDataIdxs,TrainLikelihoodFn,Method,printSummary,rngSeed,saveLocalZs,saveModelOut)
         self._SetTrainState(trainDataIdxs,TrainLikelihoodFn,Method)

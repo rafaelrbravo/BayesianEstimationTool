@@ -48,7 +48,7 @@ def test_custom_method_train_test_and_scores():
     assert ValidateMethod(method)
     x = jnp.arange(4.)
     est = Estimator({"x": x, "y": x}, model_fn, ["z"], global_prior, rngSeed=21)
-    est.Train([0, 1], likelihood_fn, method)
+    est.Train(likelihood_fn, method, trainDataIdxs=[0, 1])
     assert est._GetNTrainSamples() == 5
     assert np.asarray(est.ScoreTrainSamples(score_fn)).shape == (5, 2)
     outputs = est.Estimate([2, 3], likelihood_fn, method, nGlobalSamples=2)

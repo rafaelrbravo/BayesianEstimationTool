@@ -39,7 +39,7 @@ def test_more_held_out_observations_improve_local_prediction():
         "observed": jnp.ones_like(observations, dtype=bool),
     }
     est = Estimator(data, model_fn, ["intercept"], rngSeed=27)
-    est.Train(list(range(10)), likelihood, method())
+    est.Train(likelihood, method(), trainDataIdxs=list(range(10)))
 
     def error_with_count(n):
         # Replace the estimator's test-only observation mask, preserving the

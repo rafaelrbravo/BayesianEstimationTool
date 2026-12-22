@@ -49,7 +49,7 @@ def test_hierarchical_correlated_latents_recovery_smoke():
     intentionally checks aggregate prediction recovery, not each latent truth.
     """
     est = _est()
-    est.Train(list(range(8)), _likelihood, _method(), saveModelOut=True)
+    est.Train(_likelihood, _method(), trainDataIdxs=list(range(8)), saveModelOut=True)
     scores = np.asarray(est.ScoreTrainSamples(_score))
     assert scores.shape == (24, 8)
     assert np.isfinite(scores).all()
@@ -67,7 +67,7 @@ def test_hierarchical_correlated_latents_recovery_smoke():
 def test_population_to_individual_transfer_observation_conditioning():
     """Condition held-out local variables; compare with prior-only prediction."""
     est = _est()
-    est.Train(list(range(8)), _likelihood, _method())
+    est.Train(_likelihood, _method(), trainDataIdxs=list(range(8)))
     est.Estimate([8, 9], nGlobalSamples=2, nLocalZSamples=24)
     prior = np.asarray(est.ScoreEstimateSamples(_score))
     assert prior.shape == (2, 24, 2)
@@ -82,7 +82,7 @@ def test_population_to_individual_transfer_observation_conditioning():
 
 def test_persistence_predictions_and_seeded_scores_equivalent(tmp_path):
     est = _est()
-    est.Train(list(range(8)), _likelihood, _method(), saveModelOut=True)
+    est.Train(_likelihood, _method(), trainDataIdxs=list(range(8)), saveModelOut=True)
     est.Estimate([8, 9], nGlobalSamples=2, nLocalZSamples=12, saveModelOut=True)
     train = np.asarray(est.ScoreTrainSamples(_score, nSamples=6, rngSeed=19))
     test = np.asarray(est.ScoreEstimateSamples(_score, nSamples=5, rngSeed=23))
@@ -115,7 +115,7 @@ def test_hierarchical_global_recovery_from_repeated_measurements():
     local_b = 0.6 * local_a
     y = 0.4 + local_a[:, None] + 0.5 * local_b[:, None] + x
     est = Estimator({"x": x, "y": y}, _model, ["a", "b"], _prior, rngSeed=43)
-    est.Train(list(range(n)), _likelihood, _method())
+    est.Train(_likelihood, _method())
     draws = np.asarray(est._trainGlobals["mean"])
     assert draws.shape == (24,)
     assert np.isfinite(draws).all()
@@ -153,7 +153,7 @@ def test_longitudinal_heldout_information_changes_posterior():
 
     est = Estimator({"time": times, "y": y}, trajectory,
                     ["a", "b"], _prior, rngSeed=59)
-    est.Train(list(range(8)), all_points, _method())
+    est.Train(all_points, _method(), trainDataIdxs=list(range(8)))
     est.Estimate([8, 9], first, _method(), nGlobalSamples=1, rngSeed=17)
     one = np.asarray(est.ScoreEstimateSamples(last_error))
     est.Estimate([8, 9], all_points, _method(), nGlobalSamples=1, rngSeed=17)

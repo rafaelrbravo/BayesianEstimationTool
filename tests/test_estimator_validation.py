@@ -23,7 +23,7 @@ def make_estimator(local_zs=("z",)):
 def test_training_requires_valid_indices():
     est = make_estimator()
     with pytest.raises((TypeError, ValueError, IndexError)):
-        est.Train([99], likelihood_fn, Nuts(numWarmup=0, numSamples=2, numChains=1))
+        est.Train(likelihood_fn, Nuts(numWarmup=0, numSamples=2, numChains=1), trainDataIdxs=[99])
 
 
 def test_test_requires_training():
@@ -65,7 +65,7 @@ def test_save_record_before_training():
 def test_train_rejects_bad_method_before_fit():
     est = make_estimator()
     with pytest.raises(TypeError, match="_Fit"):
-        est.Train([0, 1], likelihood_fn, object())
+        est.Train(likelihood_fn, object(), trainDataIdxs=[0, 1])
 
 
 def test_untrained_save_load_roundtrip(tmp_path):

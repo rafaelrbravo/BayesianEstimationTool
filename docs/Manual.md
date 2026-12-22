@@ -280,9 +280,9 @@ Parts 2 and 3 showed how to train a model, make predictions, and represent corre
 - `lkjConcentration`: Controls the correlation prior for multiple local z-scores (default `2.0`); see Part 3.
 - `rngSeed`: Optional random seed for reproducible sampling.
 
-`est.Train(trainDataIdxs, TrainLikelihoodFn, Method, printSummary=False, rngSeed=None, saveLocalZs=True, saveModelOut=False)` learns from the training individuals:
+`est.Train(TrainLikelihoodFn, Method, trainDataIdxs=None, printSummary=False, rngSeed=None, saveLocalZs=True, saveModelOut=False)` learns from the training individuals:
 
-- `trainDataIdxs`: Indices of the individuals used for training.
+- `trainDataIdxs`: Indices of the individuals used for training; `None` selects all individuals.
 - `TrainLikelihoodFn(globalParams, localZs, data, modelOut)`: Returns a dictionary mapping observation site names to `(observed_value, distribution)` tuples. Each site can contain scalar or vector observations; observation, distribution, and mask shapes must agree.
 - `Method`: Configured inference method, such as `Nuts(...)` or `Svi(...)`, or a supported Method class that can reuse saved configuration.
 - `printSummary`: Whether to print an inference summary.
