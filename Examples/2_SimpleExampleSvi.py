@@ -122,7 +122,7 @@ trainScores=est.ScoreTrainSamples(ScoreFn=ScoreFn)
 # numSamples controls the number of local Z samples generated.
 # ---------------------------------------------------------------------
 
-est.Estimate( estimateDataIdxs=jnp.arange(5,10), EstimateLikelihoodFn=None, nGlobalSamples=None, nLocalZSamples=2000)
+est.Estimate( estimateData=jnp.arange(5,10), EstimateLikelihoodFn=None, nGlobalSamples=None, nLocalZSamples=2000)
 noInferenceScores=est.ScoreEstimateSamples(ScoreFn=ScoreFn)
 
 
@@ -138,7 +138,7 @@ noInferenceScores=est.ScoreEstimateSamples(ScoreFn=ScoreFn)
 # ScoreFn evaluates only the final five measurements, held out from inference.
 # ---------------------------------------------------------------------
 
-est.Estimate( estimateDataIdxs=jnp.arange(5,10), EstimateLikelihoodFn=EstimateLikelihoodFn, Method=bet.Svi, nGlobalSamples=None, printSummary=True)
+est.Estimate( estimateData=jnp.arange(5,10), EstimateLikelihoodFn=EstimateLikelihoodFn, Method=bet.Svi, nGlobalSamples=None, printSummary=True)
 estimateSviScores=est.ScoreEstimateSamples(ScoreFn=ScoreFn)
 
 

@@ -121,7 +121,7 @@ trainSquaredError=est.ScoreTrainSamples(ScoreFn=SquaredErrorFn)
 # test patient.
 # ---------------------------------------------------------------------
 
-est.Estimate(estimateDataIdxs=jnp.arange(5,10),EstimateLikelihoodFn=None,nGlobalSamples=None,nLocalZSamples=500)
+est.Estimate(estimateData=jnp.arange(5,10),EstimateLikelihoodFn=None,nGlobalSamples=None,nLocalZSamples=500)
 
 noMCMCAbsoluteError=est.ScoreEstimateSamples(ScoreFn=AbsoluteErrorFn)
 noMCMCSquaredError=est.ScoreEstimateSamples(ScoreFn=SquaredErrorFn)
@@ -135,7 +135,7 @@ noMCMCSquaredError=est.ScoreEstimateSamples(ScoreFn=SquaredErrorFn)
 # three observations.
 # ---------------------------------------------------------------------
 
-est.Estimate(estimateDataIdxs=jnp.arange(5,10),EstimateLikelihoodFn=EstimateLikelihoodFewFn,Method=bet.Nuts,nGlobalSamples=None,printSummary=True)
+est.Estimate(estimateData=jnp.arange(5,10),EstimateLikelihoodFn=EstimateLikelihoodFewFn,Method=bet.Nuts,nGlobalSamples=None,printSummary=True)
 
 fewAbsoluteError=est.ScoreEstimateSamples(ScoreFn=AbsoluteErrorFn)
 fewSquaredError=est.ScoreEstimateSamples(ScoreFn=SquaredErrorFn)
@@ -147,7 +147,7 @@ fewSquaredError=est.ScoreEstimateSamples(ScoreFn=SquaredErrorFn)
 # Repeat the test inference using the first seven observations.
 # ---------------------------------------------------------------------
 
-est.Estimate(estimateDataIdxs=jnp.arange(5,10),EstimateLikelihoodFn=EstimateLikelihoodMoreFn,Method=bet.Nuts,nGlobalSamples=None,printSummary=True)
+est.Estimate(estimateData=jnp.arange(5,10),EstimateLikelihoodFn=EstimateLikelihoodMoreFn,Method=bet.Nuts,nGlobalSamples=None,printSummary=True)
 
 moreAbsoluteError=est.ScoreEstimateSamples(ScoreFn=AbsoluteErrorFn)
 moreSquaredError=est.ScoreEstimateSamples(ScoreFn=SquaredErrorFn)

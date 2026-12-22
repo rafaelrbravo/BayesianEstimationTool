@@ -50,10 +50,16 @@ class Estimator():
         self._ClearJAX()
         return result["output"]
 
-    def Estimate(self,estimateDataIdxs,EstimateLikelihoodFn=None,Method=None,nGlobalSamples=None,nLocalZSamples=2000,printSummary=False,rngSeed=None,saveModelOut=False):
+    def Estimate(self,estimateData,EstimateLikelihoodFn=None,Method=None,nGlobalSamples=None,nLocalZSamples=2000,printSummary=False,rngSeed=None,saveModelOut=False):
+        if isinstance(estimateData,dict):
+            if estimateData.keys()!=self._data.keys(): raise ValueError("estimateData must match the original data keys.")
+            if all(isinstance(v,(np.ndarray,jax.Array)) and v.ndim==self._data[k].ndim-1 for k,v in estimateData.items()):
+                estimateData={k:jnp.expand_dims(v,0) for k,v in estimateData.items()}
+            self._CheckModelData(estimateData)
+            if any(v.ndim!=self._data[k].ndim for k,v in estimateData.items()): raise ValueError("estimateData must consistently represent a single individual or a batch.")
         if EstimateLikelihoodFn is not None: Method=self._ResolveMethod(Method,estimate=True)
-        self._ValidateEstimate(estimateDataIdxs,EstimateLikelihoodFn,Method,nGlobalSamples,nLocalZSamples,printSummary,rngSeed,saveModelOut)
-        self._SetEstimateState(estimateDataIdxs,EstimateLikelihoodFn,Method,nGlobalSamples,nLocalZSamples)
+        self._ValidateEstimate(estimateData,EstimateLikelihoodFn,Method,nGlobalSamples,nLocalZSamples,printSummary,rngSeed,saveModelOut)
+        self._SetEstimateState(estimateData,EstimateLikelihoodFn,Method,nGlobalSamples,nLocalZSamples)
         if EstimateLikelihoodFn is None:
             result=self._EstimateNoEstimator(nGlobalSamples,nLocalZSamples,rngSeed,saveModelOut)
         else:
@@ -98,10 +104,10 @@ class Estimator():
             modelOut=self._RunModelSamples( self._estimateGlobals, localZs, data)
         return vmap( vmap( vmap(ScoreFn,in_axes=(0,0)), in_axes=(0,None)), in_axes=(0,None))(modelOut,data)
 
-    def Save( self, fileName, saveTrainLocalZs=True, saveEstimateLocalZs=True, saveTrainModelOut=False, saveEstimateModelOut=False, saveAllData=False):
-        self._ValidateSave(fileName,saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData)
-        if fileName is None: return self._SaveRecord(saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData,flatten=False)
-        record=self._SaveRecord(saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData,flatten=True)
+    def Save( self, fileName, saveTrainLocalZs=True, saveEstimateLocalZs=True, saveTrainModelOut=False, saveEstimateModelOut=False, saveAllData=False, saveEstimateData=False):
+        self._ValidateSave(fileName,saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData,saveEstimateData)
+        if fileName is None: return self._SaveRecord(saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData,saveEstimateData,flatten=False)
+        record=self._SaveRecord(saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData,saveEstimateData,flatten=True)
         np.savez_compressed(fileName,**record)
 
     @classmethod
@@ -251,6 +257,8 @@ class Estimator():
         return { k: v[jnp.asarray(self._trainDataIdxs)] for k, v in self._data.items() }
 
     def _GetEstimateData(self):
+        if self._estimateData is not None: return self._estimateData
+        if self._estimateDataIdxs is None: raise ValueError("Estimation data is unavailable; it may not have been saved.")
         return { k: v[jnp.asarray(self._estimateDataIdxs)] for k, v in self._data.items() }
 
     def _GetNTrainSamples(self):
@@ -286,7 +294,7 @@ class Estimator():
         return ret
 
 
-    def _SaveRecord(self,saveTrainLocalZs=True,saveEstimateLocalZs=True,saveTrainModelOut=False,saveEstimateModelOut=False,saveAllData=False,flatten=True):
+    def _SaveRecord(self,saveTrainLocalZs=True,saveEstimateLocalZs=True,saveTrainModelOut=False,saveEstimateModelOut=False,saveAllData=False,saveEstimateData=False,flatten=True):
         record={}
         self._AddInfo(record,"meta",flatten,{
             "localZNames":np.asarray(self._localZNames,dtype=str),
@@ -307,6 +315,7 @@ class Estimator():
         if saveTrainModelOut and self._trainModelOut is not None: self._AddInfo(record,"trainModelOut",flatten,self._trainModelOut)
         if saveEstimateModelOut and self._estimateModelOut is not None: self._AddInfo(record,"estimateModelOut",flatten,self._estimateModelOut)
         if saveAllData: self._AddInfo(record,"data",flatten,self._data)
+        if saveEstimateData: self._AddInfo(record,"estimateData",flatten,self._estimateData)
         return record
 
     @classmethod
@@ -336,6 +345,7 @@ class Estimator():
             framework._trainModelOut={name:jnp.asarray(value) for name,value in trainModelOut.items()} if trainModelOut else None
             framework._estimateModelOut={name:jnp.asarray(value) for name,value in estimateModelOut.items()} if estimateModelOut else None
             framework._trainDataIdxs=None if state.get("trainDataIdxs") is None else np.asarray(state["trainDataIdxs"])
+            framework._estimateData=cls._GetInfo(record,"estimateData") or None
             framework._estimateDataIdxs=None if state.get("estimateDataIdxs") is None else np.asarray(state["estimateDataIdxs"])
             framework._key=None if state.get("rngKey") is None else jnp.asarray(state["rngKey"])
             savedModelFnName=meta.get("modelFnName")
@@ -427,10 +437,10 @@ class Estimator():
         self._CheckBool(printSummary,"printSummary"); self._CheckBool(saveLocalZs,"saveLocalZs"); self._CheckBool(saveModelOut,"saveModelOut")
         self._CheckRngAvailable(rngSeed)
 
-    def _ValidateEstimate(self,estimateDataIdxs,EstimateLikelihoodFn,Method,nGlobalSamples,nLocalZSamples,printSummary,rngSeed,saveModelOut):
+    def _ValidateEstimate(self,estimateData,EstimateLikelihoodFn,Method,nGlobalSamples,nLocalZSamples,printSummary,rngSeed,saveModelOut):
         if self._trainParams is None: raise RuntimeError("Train() must be run before Estimate().")
         if not self._localZNames: raise RuntimeError("Estimate() requires at least one local Z.")
-        self._CheckIndices(estimateDataIdxs,len(self._data[next(iter(self._data))]),"estimateDataIdxs")
+        if not isinstance(estimateData,dict): self._CheckIndices(estimateData,len(self._data[next(iter(self._data))]),"estimateData")
         self._CheckCallable(EstimateLikelihoodFn,"EstimateLikelihoodFn",4,optional=True)
         if nGlobalSamples is not None: self._CheckPositiveInt(nGlobalSamples,"nGlobalSamples")
         if EstimateLikelihoodFn is None:
@@ -454,9 +464,9 @@ class Estimator():
         if nSamples is not None:
             self._CheckPositiveInt(nSamples,"nSamples"); self._CheckRngAvailable(rngSeed)
 
-    def _ValidateSave(self,fileName,saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData):
+    def _ValidateSave(self,fileName,saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData,saveEstimateData):
         if fileName is not None and not isinstance(fileName,(str,os.PathLike)): raise TypeError("fileName must be a string, path-like object, or None.")
-        for value,name in ((saveTrainLocalZs,"saveTrainLocalZs"),(saveEstimateLocalZs,"saveEstimateLocalZs"),(saveTrainModelOut,"saveTrainModelOut"),(saveEstimateModelOut,"saveEstimateModelOut"),(saveAllData,"saveAllData")): self._CheckBool(value,name)
+        for value,name in ((saveTrainLocalZs,"saveTrainLocalZs"),(saveEstimateLocalZs,"saveEstimateLocalZs"),(saveTrainModelOut,"saveTrainModelOut"),(saveEstimateModelOut,"saveEstimateModelOut"),(saveAllData,"saveAllData"),(saveEstimateData,"saveEstimateData")): self._CheckBool(value,name)
 
     @classmethod
     def _ValidateLoad(cls,fileName,ModelFn,GlobalPriorFn,data):
@@ -474,9 +484,10 @@ class Estimator():
         self._trainCholesky=None
         self._trainModelOut=None
 
-    def _SetEstimateState(self,estimateDataIdxs,EstimateLikelihoodFn,Method,nGlobalSamples,nLocalZSamples):
+    def _SetEstimateState(self,estimateData,EstimateLikelihoodFn,Method,nGlobalSamples,nLocalZSamples):
         self._estimateParams={"mode":"NoMethod" if EstimateLikelihoodFn is None else "Method","nGlobalSamples":nGlobalSamples,"nLocalZSamples":nLocalZSamples if EstimateLikelihoodFn is None else None,"estimateLikelihoodName":self._GetFnName(EstimateLikelihoodFn),"methodName":None if Method is None else type(Method).__name__,"methodArgs":None if Method is None else Method._SaveArgs()}
-        self._estimateDataIdxs=estimateDataIdxs
+        self._estimateDataIdxs=None if isinstance(estimateData,dict) else estimateData
+        self._estimateData=estimateData if isinstance(estimateData,dict) else None
         self._estimateGlobals={}
         self._estimateLocalZs={}
         self._estimateCholesky=None
@@ -568,6 +579,7 @@ class Estimator():
     def _ClearEstimateState(self):
         self._estimateParams=None
         self._estimateDataIdxs=None
+        self._estimateData=None
         self._estimateGlobals={}
         self._estimateLocalZs={}
         self._estimateCholesky=None

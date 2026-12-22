@@ -114,3 +114,23 @@ def test_test_sample_alignment_with_multiple_individuals():
     est.Estimate([3, 4], nGlobalSamples=3, nLocalZSamples=6, saveModelOut=True)
     assert np.asarray(est.ScoreEstimateSamples(score_fn)).shape == (3, 6, 2)
     assert np.asarray(est.ScoreEstimateSamples(score_fn, nSamples=2, rngSeed=44)).shape == (3, 2, 2)
+
+
+def test_external_estimation_data(tmp_path):
+    est = estimator()
+    est.Train(likelihood_fn, method())
+    est.Estimate([3], nLocalZSamples=5, rngSeed=42)
+    expected = np.asarray(est.ScoreEstimateSamples(score_fn))
+    est.Estimate({"x": jnp.array(3.), "y": jnp.array(2.9)}, nLocalZSamples=5, rngSeed=42)
+    np.testing.assert_allclose(est.ScoreEstimateSamples(score_fn), expected)
+    batch = {"x": jnp.array([5., 6.]), "y": jnp.array([5., 6.])}
+    est.Estimate(batch, nLocalZSamples=5)
+    scores = np.asarray(est.ScoreEstimateSamples(score_fn))
+    assert scores.shape == (1, 5, 2)
+    assert "estimateData" not in est.Save(None)
+    path = tmp_path / "external.npz"
+    est.Save(path, saveAllData=True, saveEstimateData=True)
+    loaded = Estimator.Load(path, model_fn, global_prior)
+    np.testing.assert_allclose(loaded.ScoreEstimateSamples(score_fn), scores)
+    est.Estimate([0], nLocalZSamples=5)
+    assert est._estimateData is None

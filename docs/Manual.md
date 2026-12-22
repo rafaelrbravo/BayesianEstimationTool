@@ -200,7 +200,7 @@ This is the **SVI** configuration from `2_SimpleExampleSvi.py`. The analytical m
 #### Estimate before seeing test observations
 
 ```python
-est.Estimate(estimateDataIdxs=jnp.arange(5,10),EstimateLikelihoodFn=None,nGlobalSamples=None,nLocalZSamples=2000)
+est.Estimate(estimateData=jnp.arange(5,10),EstimateLikelihoodFn=None,nGlobalSamples=None,nLocalZSamples=2000)
 noInferenceScores=est.ScoreEstimateSamples(ScoreFn=ScoreFn)
 ```
 
@@ -209,7 +209,7 @@ With no prediction likelihood, BET draws each test patient's local effect from t
 #### Personalize using three early observations
 
 ```python
-est.Estimate(estimateDataIdxs=jnp.arange(5,10),EstimateLikelihoodFn=EstimateLikelihoodFn,Method=bet.Svi,nGlobalSamples=None,printSummary=True)
+est.Estimate(estimateData=jnp.arange(5,10),EstimateLikelihoodFn=EstimateLikelihoodFn,Method=bet.Svi,nGlobalSamples=None,printSummary=True)
 estimateSviScores=est.ScoreEstimateSamples(ScoreFn=ScoreFn)
 
 print("Training score:",jnp.mean(trainScores))
@@ -290,9 +290,9 @@ Parts 2 and 3 showed how to train a model, make predictions, and represent corre
 - `saveLocalZs`: Whether to retain training local z-score samples (default `True`). For later training scores, retain either these draws or model outputs.
 - `saveModelOut`: Whether to retain model outputs for the training samples.
 
-`est.Estimate(estimateDataIdxs, EstimateLikelihoodFn=None, Method=None, nGlobalSamples=None, nLocalZSamples=2000, printSummary=False, rngSeed=None, saveModelOut=False)` makes predictions for test individuals:
+`est.Estimate(estimateData, EstimateLikelihoodFn=None, Method=None, nGlobalSamples=None, nLocalZSamples=2000, printSummary=False, rngSeed=None, saveModelOut=False)` makes predictions for test individuals:
 
-- `estimateDataIdxs`: Indices of the individuals to predict.
+- `estimateData`: Integer indices into the original dataset, or a dictionary with matching keys containing one individual or a batch. Single individuals are automatically batched.
 - `EstimateLikelihoodFn(globalParams, localZs, data, modelOut)`: Optional function with the same return format as `TrainLikelihoodFn`, using available test observations to update local z-scores. Omit for population-only predictions.
 - `Method`: Inference method for that update, when a prediction likelihood is supplied; it can reuse saved configuration.
 - `nGlobalSamples`: Number of sampled global parameter states used for testing; `None` uses the posterior median global state; a positive integer samples training posterior states.
@@ -311,7 +311,7 @@ Parts 2 and 3 showed how to train a model, make predictions, and represent corre
 
 **Models without local z-scores.** `Estimator` and `Train` support models without local z-scores, but `Estimate` currently requires at least one (`Estimate() requires at least one local Z`). Consequently, `ScoreEstimateSamples` is unavailable through that workflow.
 
-**Saving and loading.** `est.Save(fileName, saveTrainLocalZs=True, saveEstimateLocalZs=True, saveTrainModelOut=False, saveEstimateModelOut=False, saveAllData=False)` saves the estimator state to a compressed file. With `fileName=None`, it returns the results as a dictionary instead. `Estimator.Load(fileName, ModelFn, GlobalPriorFn=None, data=None)` reconstructs the estimator; supply `data` unless it was saved. With `ModelFn=None`, it returns the saved record without reconstructing an estimator. See Part 6 for examples and persistence options.
+**Saving and loading.** `est.Save(fileName, saveTrainLocalZs=True, saveEstimateLocalZs=True, saveTrainModelOut=False, saveEstimateModelOut=False, saveAllData=False, saveEstimateData=False)` saves the estimator state to a compressed file. With `fileName=None`, it returns the results as a dictionary instead. `Estimator.Load(fileName, ModelFn, GlobalPriorFn=None, data=None)` reconstructs the estimator; supply `data` unless it was saved. With `ModelFn=None`, it returns the saved record without reconstructing an estimator. See Part 6 for examples and persistence options.
 
 **Custom methods.** `ValidateMethod(method)` checks whether a custom inference method implements BET's required interface. See **Advanced: Adding a custom inference method** at the end of the manual for implementation details.
 
@@ -367,7 +367,7 @@ The full signature is:
 
 ```python
 Save(fileName,saveTrainLocalZs=True,saveEstimateLocalZs=True,
-     saveTrainModelOut=False,saveEstimateModelOut=False,saveAllData=False)
+     saveTrainModelOut=False,saveEstimateModelOut=False,saveAllData=False, saveEstimateData=False)
 ```
 
 | Option | What it controls |
@@ -378,6 +378,7 @@ Save(fileName,saveTrainLocalZs=True,saveEstimateLocalZs=True,
 | `saveTrainModelOut` | Include retained training model outputs, if available. |
 | `saveEstimateModelOut` | Include retained test model outputs, if available. |
 | `saveAllData` | Include original data so it need not be supplied on load. |
+| `saveEstimateData` | Independently include external estimation data for scoring after load. |
 
 The model-output options preserve outputs **already retained** by `Train(...,saveModelOut=True)` or `Estimate(...,saveModelOut=True)`; they do not generate missing predictions at save time. If local samples and model outputs are omitted, later scoring may be unavailable.
 
