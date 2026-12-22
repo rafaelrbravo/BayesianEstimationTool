@@ -46,8 +46,8 @@ def test_more_held_out_observations_improve_local_prediction():
         # original complete data for ScoreFn's held-out comparison.
         new_mask = jnp.arange(6) < n
         est._data = {**data, "observed": data["observed"].at[10:].set(new_mask)}
-        est.Predict([10, 11], likelihood, method(), rngSeed=33)
-        values = np.asarray(est.ScorePredictSamples(score))
+        est.Estimate([10, 11], likelihood, method(), rngSeed=33)
+        values = np.asarray(est.ScoreEstimateSamples(score))
         assert values.shape == (1, 64, 2)
         assert np.isfinite(values).all()
         return float(np.mean(np.median(values, axis=1)))

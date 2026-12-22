@@ -51,6 +51,6 @@ def test_custom_method_train_test_and_scores():
     est.Train([0, 1], likelihood_fn, method)
     assert est._GetNTrainSamples() == 5
     assert np.asarray(est.ScoreTrainSamples(score_fn)).shape == (5, 2)
-    outputs = est.Predict([2, 3], likelihood_fn, method, nGlobalSamples=2)
+    outputs = est.Estimate([2, 3], likelihood_fn, method, nGlobalSamples=2)
     assert len(outputs) == 2
-    assert np.asarray(est.ScorePredictSamples(score_fn)).shape == (2, 5, 2)
+    assert np.asarray(est.ScoreEstimateSamples(score_fn)).shape == (2, 5, 2)

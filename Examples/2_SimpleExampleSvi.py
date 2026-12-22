@@ -67,9 +67,9 @@ def TrainLikelihoodFn(globalParams,localZs,data,modelOut):
     return {"tumorSize":(data["tumorSize"],dist.Normal(modelOut["tumorSize"],globalParams["sigma"]))}
 
 
-# Predict likelihood for one patient; only the first nFit observations are used.
+# Estimate likelihood for one patient; only the first nFit observations are used.
 
-def PredictLikelihoodFn(globalParams,localZs,data,modelOut):
+def EstimateLikelihoodFn(globalParams,localZs,data,modelOut):
     nFit=3
     tumorSize=modelOut["tumorSize"]
     mask=jnp.arange(tumorSize.shape[-1])<nFit
@@ -111,7 +111,7 @@ trainScores=est.ScoreTrainSamples(ScoreFn=ScoreFn)
 
 
 # ---------------------------------------------------------------------
-# 2. PREDICTION WITHOUT INFERENCE
+# 2. ESTIMATION WITHOUT INFERENCE
 #
 # Do not use any test-patient observations for inference.
 #
@@ -122,24 +122,24 @@ trainScores=est.ScoreTrainSamples(ScoreFn=ScoreFn)
 # numSamples controls the number of local Z samples generated.
 # ---------------------------------------------------------------------
 
-est.Predict( predictDataIdxs=jnp.arange(5,10), PredictLikelihoodFn=None, nGlobalSamples=None, nLocalZSamples=2000)
-noInferenceScores=est.ScorePredictSamples(ScoreFn=ScoreFn)
+est.Estimate( estimateDataIdxs=jnp.arange(5,10), EstimateLikelihoodFn=None, nGlobalSamples=None, nLocalZSamples=2000)
+noInferenceScores=est.ScoreEstimateSamples(ScoreFn=ScoreFn)
 
 
 # ---------------------------------------------------------------------
-# 3. PREDICTION WITH SVI
+# 3. ESTIMATION WITH SVI
 #
 # Use the median global parameter values from the training posterior
 # and infer each test patient's local Z using early observations.
 #
-# PredictLikelihoodFn exposes only the first nFit=3 tumor measurements,
+# EstimateLikelihoodFn exposes only the first nFit=3 tumor measurements,
 # so each test patient's g is updated using its early trajectory.
 #
 # ScoreFn evaluates only the final five measurements, held out from inference.
 # ---------------------------------------------------------------------
 
-est.Predict( predictDataIdxs=jnp.arange(5,10), PredictLikelihoodFn=PredictLikelihoodFn, Method=bet.Svi, nGlobalSamples=None, printSummary=True)
-predictSviScores=est.ScorePredictSamples(ScoreFn=ScoreFn)
+est.Estimate( estimateDataIdxs=jnp.arange(5,10), EstimateLikelihoodFn=EstimateLikelihoodFn, Method=bet.Svi, nGlobalSamples=None, printSummary=True)
+estimateSviScores=est.ScoreEstimateSamples(ScoreFn=ScoreFn)
 
 
 # ---------------------------------------------------------------------
@@ -147,5 +147,5 @@ predictSviScores=est.ScorePredictSamples(ScoreFn=ScoreFn)
 # ---------------------------------------------------------------------
 
 print("Training score:      ",jnp.mean(trainScores))
-print("Predict score, no inference: ",jnp.mean(noInferenceScores))
-print("Predict score, SVI:          ",jnp.mean(predictSviScores))
+print("Estimate score, no inference: ",jnp.mean(noInferenceScores))
+print("Estimate score, SVI:          ",jnp.mean(estimateSviScores))

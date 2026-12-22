@@ -58,7 +58,7 @@ def test_manual_examples():
     load_nuts=(EXAMPLES/"4_LoadExampleNuts.py").read_text(encoding="utf-8")
     save_svi=(EXAMPLES/"5_SaveExampleSvi.py").read_text(encoding="utf-8")
     load_svi=(EXAMPLES/"6_LoadExampleSvi.py").read_text(encoding="utf-8")
-    for name in ("ModelFn","GlobalPriorFn","TrainLikelihoodFn","PredictLikelihoodFn","ScoreFn"):
+    for name in ("ModelFn","GlobalPriorFn","TrainLikelihoodFn","EstimateLikelihoodFn","ScoreFn"):
         assert name in simple_defs,f"Missing Part 2 definition: {name}"
         for label,source in (("simple NUTS",nuts),("simple SVI",svi)):
             assert normalized(simple_defs[name])==normalized(definitions(source)[name]),f"Part 2 {name} differs from {label}"
@@ -89,7 +89,7 @@ def test_manual_examples():
         for name in data_names:
             assert documented.get(name)==example.get(name),f"Part 2 data assignment {name} differs from {label}"
 
-    # Match the documented SVI Train/Predict calls to the executable SVI script.
+    # Match the documented SVI Train/Estimate calls to the executable SVI script.
     def compare_calls(documented_source,example_source,method,expected):
         doc_calls=calls(documented_source,method)
         example_calls=calls(example_source,method)
@@ -98,7 +98,7 @@ def test_manual_examples():
         for i,(a,b) in enumerate(zip(doc_calls,example_calls)):
             assert normalized(a)==normalized(b),f"Documented {method} call {i+1} differs from SVI example"
     compare_calls(simple_code,svi,"Train",1)
-    compare_calls(simple_code,svi,"Predict",2)
+    compare_calls(simple_code,svi,"Estimate",2)
 
     # The manual's Save/Load commands must be the actual paired filenames/calls.
     save_code="\n\n".join(save_blocks)

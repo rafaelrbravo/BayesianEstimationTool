@@ -10,16 +10,16 @@ JAX_PLATFORMS=cpu python -m pytest -q BayesianEstimationTool/tests
 
 The GitHub Actions workflow at `.github/workflows/tests.yml` runs the same suite on Python 3.11. A successful commit or workflow configuration is **not** evidence that the tests passed; inspect the actual job conclusion and pytest output.
 
-## Predict coverage
+## Estimate coverage
 
 | File | Scope |
 | --- | --- |
 | `test_method_contract.py` | Built-in Method signatures, saved constructor arguments, print hooks |
 | `test_method_validation.py` | Structural validator acceptance and helpful rejection cases |
 | `test_estimator_validation.py` | Argument/state guards and persistence before training |
-| `test_estimator_integration.py` | Small SVI Train/Predict/Score/Save/Load workflows, sample alignment, local-only models |
+| `test_estimator_integration.py` | Small SVI Train/Estimate/Score/Save/Load workflows, sample alignment, local-only models |
 | `test_nuts_numerics.py` | Conjugate normal posterior and seeded NUTS reproducibility |
-| `test_custom_method.py` | A user-defined Method through Train, Predict, and scoring |
+| `test_custom_method.py` | A user-defined Method through Train, Estimate, and scoring |
 
 Tests with SVI or NUTS exercise JAX compilation and may take longer on their first run. The numerical NUTS test uses loose Monte Carlo tolerances and is not a general convergence guarantee. The custom Method uses prior-predictive sampling only to exercise the protocol; it does not infer a posterior.
 
