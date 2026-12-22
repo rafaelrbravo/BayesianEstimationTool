@@ -72,12 +72,12 @@ FUNCTIONS = [
         'Scores the latest prediction state. **nSamples=None** uses all stored local Z samples; otherwise that many are selected for each stored global state. Saved model outputs are reused when available, otherwise they are regenerated.',
     ),
     (
-        'Save(*fileName*, saveTrainLocalZs=True, saveEstimateLocalZs=True, saveTrainModelOut=False, saveEstimateModelOut=False, saveAllData=False, saveEstimateData=False) -> None | record{}',
+        'Save(*fileName*, saveTrainLocalZs=True, saveEstimateLocalZs=True, saveTrainModelOut=False, saveEstimateModelOut=False, saveTrainData=False, saveEstimateData=False) -> None | record{}',
         'Writes compressed `.npz` state, or returns a nested record when **fileName=None**. Saved metadata includes method class names and constructor arguments so the estimation setup can be reconstructed without serializing method machinery. Functions are not serialized.',
     ),
     (
         'Estimator.Load(fileName, *ModelFn*, *GlobalPriorFn*, *data*) -> Estimator | record{}',
-        'Loads saved state. With **ModelFn=None**, returns the saved record without reconstructing an Estimator. Otherwise model functions are supplied explicitly; **data** is required unless the data were saved with `saveAllData=True`.',
+        'Loads saved state. With **ModelFn=None**, returns the saved record without reconstructing an Estimator. Otherwise model functions are supplied explicitly; **data** is required unless the data were saved with `saveTrainData=True`.',
     ),
     (
         'Nuts(numWarmup=2000, numSamples=2000, numChains=4, acceptProb=0.95, denseMass=False, medianSamples=50) -> Nuts',

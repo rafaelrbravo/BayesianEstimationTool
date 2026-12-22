@@ -71,7 +71,7 @@ def test_train_rejects_bad_method_before_fit():
 def test_untrained_save_load_roundtrip(tmp_path):
     original = make_estimator()
     path = tmp_path / "untrained.npz"
-    original.Save(path, saveAllData=True)
+    original.Save(path, saveTrainData=True)
     restored = Estimator.Load(path, model_fn)
     assert restored._trainParams is None
     assert restored._estimateParams is None

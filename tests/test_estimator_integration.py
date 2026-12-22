@@ -51,7 +51,7 @@ def test_train_test_score_and_roundtrip(tmp_path):
     assert np.isfinite(test_scores).all()
 
     filename = tmp_path / "bet_roundtrip.npz"
-    est.Save(filename, saveTrainModelOut=True, saveEstimateModelOut=True, saveAllData=True)
+    est.Save(filename, saveTrainModelOut=True, saveEstimateModelOut=True, saveTrainData=True)
     loaded = Estimator.Load(filename, model_fn, global_prior)
     np.testing.assert_allclose(np.asarray(loaded.ScoreTrainSamples(score_fn)), train_scores)
     np.testing.assert_allclose(np.asarray(loaded.ScoreEstimateSamples(score_fn)), test_scores)
@@ -90,7 +90,7 @@ def test_saved_local_zs_are_required_for_recomputed_train_scores(tmp_path):
     est = estimator()
     est.Train(likelihood_fn, method(), trainDataIdxs=[0, 1, 2], saveModelOut=False)
     path = tmp_path / "without_local_zs.npz"
-    est.Save(path, saveTrainLocalZs=False, saveAllData=True)
+    est.Save(path, saveTrainLocalZs=False, saveTrainData=True)
     restored = Estimator.Load(path, model_fn, global_prior)
     with pytest.raises(RuntimeError, match="local Zs"):
         restored.ScoreTrainSamples(score_fn)
@@ -101,7 +101,7 @@ def test_saved_model_outputs_allow_scoring_without_local_zs(tmp_path):
     est.Train(likelihood_fn, method(), trainDataIdxs=[0, 1, 2], saveModelOut=True)
     expected = np.asarray(est.ScoreTrainSamples(score_fn))
     path = tmp_path / "outputs_only.npz"
-    est.Save(path, saveTrainLocalZs=False, saveTrainModelOut=True, saveAllData=True)
+    est.Save(path, saveTrainLocalZs=False, saveTrainModelOut=True, saveTrainData=True)
     restored = Estimator.Load(path, model_fn, global_prior)
     np.testing.assert_allclose(np.asarray(restored.ScoreTrainSamples(score_fn)), expected)
 
@@ -129,7 +129,7 @@ def test_external_estimation_data(tmp_path):
     assert scores.shape == (1, 5, 2)
     assert "estimateData" not in est.Save(None)
     path = tmp_path / "external.npz"
-    est.Save(path, saveAllData=True, saveEstimateData=True)
+    est.Save(path, saveTrainData=True, saveEstimateData=True)
     loaded = Estimator.Load(path, model_fn, global_prior)
     np.testing.assert_allclose(loaded.ScoreEstimateSamples(score_fn), scores)
     est.Estimate([0], nLocalZSamples=5)

@@ -104,10 +104,10 @@ class Estimator():
             modelOut=self._RunModelSamples( self._estimateGlobals, localZs, data)
         return vmap( vmap( vmap(ScoreFn,in_axes=(0,0)), in_axes=(0,None)), in_axes=(0,None))(modelOut,data)
 
-    def Save( self, fileName, saveTrainLocalZs=True, saveEstimateLocalZs=True, saveTrainModelOut=False, saveEstimateModelOut=False, saveAllData=False, saveEstimateData=False):
-        self._ValidateSave(fileName,saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData,saveEstimateData)
-        if fileName is None: return self._SaveRecord(saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData,saveEstimateData,flatten=False)
-        record=self._SaveRecord(saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData,saveEstimateData,flatten=True)
+    def Save( self, fileName, saveTrainLocalZs=True, saveEstimateLocalZs=True, saveTrainModelOut=False, saveEstimateModelOut=False, saveTrainData=False, saveEstimateData=False):
+        self._ValidateSave(fileName,saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveTrainData,saveEstimateData)
+        if fileName is None: return self._SaveRecord(saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveTrainData,saveEstimateData,flatten=False)
+        record=self._SaveRecord(saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveTrainData,saveEstimateData,flatten=True)
         np.savez_compressed(fileName,**record)
 
     @classmethod
@@ -294,7 +294,7 @@ class Estimator():
         return ret
 
 
-    def _SaveRecord(self,saveTrainLocalZs=True,saveEstimateLocalZs=True,saveTrainModelOut=False,saveEstimateModelOut=False,saveAllData=False,saveEstimateData=False,flatten=True):
+    def _SaveRecord(self,saveTrainLocalZs=True,saveEstimateLocalZs=True,saveTrainModelOut=False,saveEstimateModelOut=False,saveTrainData=False,saveEstimateData=False,flatten=True):
         record={}
         self._AddInfo(record,"meta",flatten,{
             "localZNames":np.asarray(self._localZNames,dtype=str),
@@ -314,7 +314,7 @@ class Estimator():
             if self._estimateCholesky is not None: record["estimateCholesky"]=np.asarray(self._estimateCholesky)
         if saveTrainModelOut and self._trainModelOut is not None: self._AddInfo(record,"trainModelOut",flatten,self._trainModelOut)
         if saveEstimateModelOut and self._estimateModelOut is not None: self._AddInfo(record,"estimateModelOut",flatten,self._estimateModelOut)
-        if saveAllData: self._AddInfo(record,"data",flatten,self._data)
+        if saveTrainData: self._AddInfo(record,"data",flatten,self._data)
         if saveEstimateData: self._AddInfo(record,"estimateData",flatten,self._estimateData)
         return record
 
@@ -464,9 +464,9 @@ class Estimator():
         if nSamples is not None:
             self._CheckPositiveInt(nSamples,"nSamples"); self._CheckRngAvailable(rngSeed)
 
-    def _ValidateSave(self,fileName,saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveAllData,saveEstimateData):
+    def _ValidateSave(self,fileName,saveTrainLocalZs,saveEstimateLocalZs,saveTrainModelOut,saveEstimateModelOut,saveTrainData,saveEstimateData):
         if fileName is not None and not isinstance(fileName,(str,os.PathLike)): raise TypeError("fileName must be a string, path-like object, or None.")
-        for value,name in ((saveTrainLocalZs,"saveTrainLocalZs"),(saveEstimateLocalZs,"saveEstimateLocalZs"),(saveTrainModelOut,"saveTrainModelOut"),(saveEstimateModelOut,"saveEstimateModelOut"),(saveAllData,"saveAllData"),(saveEstimateData,"saveEstimateData")): self._CheckBool(value,name)
+        for value,name in ((saveTrainLocalZs,"saveTrainLocalZs"),(saveEstimateLocalZs,"saveEstimateLocalZs"),(saveTrainModelOut,"saveTrainModelOut"),(saveEstimateModelOut,"saveEstimateModelOut"),(saveTrainData,"saveTrainData"),(saveEstimateData,"saveEstimateData")): self._CheckBool(value,name)
 
     @classmethod
     def _ValidateLoad(cls,fileName,ModelFn,GlobalPriorFn,data):

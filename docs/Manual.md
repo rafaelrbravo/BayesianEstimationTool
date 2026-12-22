@@ -311,7 +311,7 @@ Parts 2 and 3 showed how to train a model, make predictions, and represent corre
 
 **Models without local z-scores.** `Estimator` and `Train` support models without local z-scores, but `Estimate` currently requires at least one (`Estimate() requires at least one local Z`). Consequently, `ScoreEstimateSamples` is unavailable through that workflow.
 
-**Saving and loading.** `est.Save(fileName, saveTrainLocalZs=True, saveEstimateLocalZs=True, saveTrainModelOut=False, saveEstimateModelOut=False, saveAllData=False, saveEstimateData=False)` saves the estimator state to a compressed file. With `fileName=None`, it returns the results as a dictionary instead. `Estimator.Load(fileName, ModelFn, GlobalPriorFn=None, data=None)` reconstructs the estimator; supply `data` unless it was saved. With `ModelFn=None`, it returns the saved record without reconstructing an estimator. See Part 6 for examples and persistence options.
+**Saving and loading.** `est.Save(fileName, saveTrainLocalZs=True, saveEstimateLocalZs=True, saveTrainModelOut=False, saveEstimateModelOut=False, saveTrainData=False, saveEstimateData=False)` saves the estimator state to a compressed file. With `fileName=None`, it returns the results as a dictionary instead. `Estimator.Load(fileName, ModelFn, GlobalPriorFn=None, data=None)` reconstructs the estimator; supply `data` unless it was saved. With `ModelFn=None`, it returns the saved record without reconstructing an estimator. See Part 6 for examples and persistence options.
 
 **Custom methods.** `ValidateMethod(method)` checks whether a custom inference method implements BET's required interface. See **Advanced: Adding a custom inference method** at the end of the manual for implementation details.
 
@@ -357,17 +357,17 @@ The SVI pair uses `SimpleTumorGrowthSvi.npz` instead. After loading, both script
 `Save` preserves the population posterior, training/test settings, selected indices, and RNG state. By default it also retains available training local samples; model outputs and the full input dataset are not saved unless requested.
 
 ```python
-est.Save("fit.npz",saveAllData=True)
+est.Save("fit.npz",saveTrainData=True)
 restored=bet.Estimator.Load("fit.npz",ModelFn=ModelFn,GlobalPriorFn=GlobalPriorFn)
 ```
 
-When `saveAllData=True`, the loader can reconstruct the estimator without separately supplying `data`. This **optional variation** is not what the runnable Save/Load examples use.
+When `saveTrainData=True`, the loader can reconstruct the estimator without separately supplying `data`. This **optional variation** is not what the runnable Save/Load examples use.
 
 The full signature is:
 
 ```python
 Save(fileName,saveTrainLocalZs=True,saveEstimateLocalZs=True,
-     saveTrainModelOut=False,saveEstimateModelOut=False,saveAllData=False, saveEstimateData=False)
+     saveTrainModelOut=False,saveEstimateModelOut=False,saveTrainData=False, saveEstimateData=False)
 ```
 
 | Option | What it controls |
@@ -377,7 +377,7 @@ Save(fileName,saveTrainLocalZs=True,saveEstimateLocalZs=True,
 | `saveEstimateLocalZs` | Include latest test local effects and associated global/Cholesky states (default `True`). |
 | `saveTrainModelOut` | Include retained training model outputs, if available. |
 | `saveEstimateModelOut` | Include retained test model outputs, if available. |
-| `saveAllData` | Include original data so it need not be supplied on load. |
+| `saveTrainData` | Include the entire original dataset, retaining original indices, so it need not be supplied on load. |
 | `saveEstimateData` | Independently include external estimation data for scoring after load. |
 
 The model-output options preserve outputs **already retained** by `Train(...,saveModelOut=True)` or `Estimate(...,saveModelOut=True)`; they do not generate missing predictions at save time. If local samples and model outputs are omitted, later scoring may be unavailable.

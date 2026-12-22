@@ -87,7 +87,7 @@ def test_persistence_predictions_and_seeded_scores_equivalent(tmp_path):
     train = np.asarray(est.ScoreTrainSamples(_score, nSamples=6, rngSeed=19))
     test = np.asarray(est.ScoreEstimateSamples(_score, nSamples=5, rngSeed=23))
     path = tmp_path / "scientific_roundtrip.npz"
-    est.Save(path, saveAllData=True, saveTrainModelOut=True, saveEstimateModelOut=True)
+    est.Save(path, saveTrainData=True, saveTrainModelOut=True, saveEstimateModelOut=True)
     loaded = Estimator.Load(path, _model, _prior)
     # Stored raw model predictions must survive serialization independently
     # of the downstream scoring callback.
