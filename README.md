@@ -20,6 +20,8 @@ python -m BayesianEstimationTool.ExampleInstaller
 
 Run an example with `python BET-Examples/1_SimpleExampleNuts.py`. The installer creates a `Documentation/` subfolder with the manual and cheatsheet in Markdown and PDF; it does not download from GitHub or overwrite an existing `BET-Examples/` folder.
 
+[Separate-data SVI example](Examples/7_SeparateDataExampleSvi.py) duplicates the indexed [SVI example](Examples/2_SimpleExampleSvi.py) with identical synthetic data, settings and seed, but constructs the estimator from training data alone and supplies held-out data directly to `Estimate`. Compare the three reported scores; equivalence is expected and runtime verification is pending.
+
 ## Documentation
 
 Start here:
