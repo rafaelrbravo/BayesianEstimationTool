@@ -63,17 +63,17 @@ def GlobalPriorFn(dataShapes):
 
 
 # ---------------------------------------------------------------------
-# Testing likelihoods
+# Predicting likelihoods
 # ---------------------------------------------------------------------
 
-def TestLikelihoodFewFn(globalParams,localZs,data,modelOut):
+def PredictLikelihoodFewFn(globalParams,localZs,data,modelOut):
     nFit=3
     tumorSize=modelOut["tumorSize"]
     mask=jnp.arange(tumorSize.shape[-1])<nFit
     return {"tumorSize":(data["tumorSize"],dist.Normal(tumorSize,globalParams["sigma"]).mask(mask))}
 
 
-def TestLikelihoodMoreFn(globalParams,localZs,data,modelOut):
+def PredictLikelihoodMoreFn(globalParams,localZs,data,modelOut):
     nFit=7
     tumorSize=modelOut["tumorSize"]
     mask=jnp.arange(tumorSize.shape[-1])<nFit
@@ -112,7 +112,7 @@ trainSquaredError=est.ScoreTrainSamples(ScoreFn=SquaredErrorFn)
 
 
 # ---------------------------------------------------------------------
-# Test without a method
+# Predict without a method
 #
 # Use the median global parameter values from the training posterior.
 # No test observations are used for inference.
@@ -121,36 +121,36 @@ trainSquaredError=est.ScoreTrainSamples(ScoreFn=SquaredErrorFn)
 # test patient.
 # ---------------------------------------------------------------------
 
-est.Test(testDataIdxs=jnp.arange(5,10),TestLikelihoodFn=None,nGlobalSamples=None,nLocalZSamples=500)
+est.Predict(predictDataIdxs=jnp.arange(5,10),PredictLikelihoodFn=None,nGlobalSamples=None,nLocalZSamples=500)
 
-noMCMCAbsoluteError=est.ScoreTestSamples(ScoreFn=AbsoluteErrorFn)
-noMCMCSquaredError=est.ScoreTestSamples(ScoreFn=SquaredErrorFn)
+noMCMCAbsoluteError=est.ScorePredictSamples(ScoreFn=AbsoluteErrorFn)
+noMCMCSquaredError=est.ScorePredictSamples(ScoreFn=SquaredErrorFn)
 
 
 # ---------------------------------------------------------------------
-# Test with 3 observations
+# Predict with 3 observations
 #
 # Use the median global parameter values from the training posterior.
 # NUTS updates each test patient's local Zs using the first
 # three observations.
 # ---------------------------------------------------------------------
 
-est.Test(testDataIdxs=jnp.arange(5,10),TestLikelihoodFn=TestLikelihoodFewFn,Method=bet.Nuts,nGlobalSamples=None,printSummary=True)
+est.Predict(predictDataIdxs=jnp.arange(5,10),PredictLikelihoodFn=PredictLikelihoodFewFn,Method=bet.Nuts,nGlobalSamples=None,printSummary=True)
 
-fewAbsoluteError=est.ScoreTestSamples(ScoreFn=AbsoluteErrorFn)
-fewSquaredError=est.ScoreTestSamples(ScoreFn=SquaredErrorFn)
+fewAbsoluteError=est.ScorePredictSamples(ScoreFn=AbsoluteErrorFn)
+fewSquaredError=est.ScorePredictSamples(ScoreFn=SquaredErrorFn)
 
 
 # ---------------------------------------------------------------------
-# Test with 7 observations
+# Predict with 7 observations
 #
 # Repeat the test inference using the first seven observations.
 # ---------------------------------------------------------------------
 
-est.Test(testDataIdxs=jnp.arange(5,10),TestLikelihoodFn=TestLikelihoodMoreFn,Method=bet.Nuts,nGlobalSamples=None,printSummary=True)
+est.Predict(predictDataIdxs=jnp.arange(5,10),PredictLikelihoodFn=PredictLikelihoodMoreFn,Method=bet.Nuts,nGlobalSamples=None,printSummary=True)
 
-moreAbsoluteError=est.ScoreTestSamples(ScoreFn=AbsoluteErrorFn)
-moreSquaredError=est.ScoreTestSamples(ScoreFn=SquaredErrorFn)
+moreAbsoluteError=est.ScorePredictSamples(ScoreFn=AbsoluteErrorFn)
+moreSquaredError=est.ScorePredictSamples(ScoreFn=SquaredErrorFn)
 
 
 # ---------------------------------------------------------------------
@@ -161,14 +161,14 @@ print()
 print("Mean absolute error")
 print("-------------------")
 print("Training:             ",jnp.mean(trainAbsoluteError))
-print("Test, no observations:",jnp.mean(noMCMCAbsoluteError))
-print("Test, 3 observations: ",jnp.mean(fewAbsoluteError))
-print("Test, 7 observations: ",jnp.mean(moreAbsoluteError))
+print("Predict, no observations:",jnp.mean(noMCMCAbsoluteError))
+print("Predict, 3 observations: ",jnp.mean(fewAbsoluteError))
+print("Predict, 7 observations: ",jnp.mean(moreAbsoluteError))
 
 print()
 print("Mean squared error")
 print("------------------")
 print("Training:             ",jnp.mean(trainSquaredError))
-print("Test, no observations:",jnp.mean(noMCMCSquaredError))
-print("Test, 3 observations: ",jnp.mean(fewSquaredError))
-print("Test, 7 observations: ",jnp.mean(moreSquaredError))
+print("Predict, no observations:",jnp.mean(noMCMCSquaredError))
+print("Predict, 3 observations: ",jnp.mean(fewSquaredError))
+print("Predict, 7 observations: ",jnp.mean(moreSquaredError))

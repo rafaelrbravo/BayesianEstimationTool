@@ -45,24 +45,24 @@ def test_train_test_score_and_roundtrip(tmp_path):
     assert np.isfinite(train_scores).all()
 
     # No individual observations: propagate the learned population posterior.
-    est.Test([3], nGlobalSamples=2, nLocalZSamples=5, saveModelOut=True)
-    test_scores = np.asarray(est.ScoreTestSamples(score_fn))
+    est.Predict([3], nGlobalSamples=2, nLocalZSamples=5, saveModelOut=True)
+    test_scores = np.asarray(est.ScorePredictSamples(score_fn))
     assert test_scores.shape == (2, 5, 1)
     assert np.isfinite(test_scores).all()
 
     filename = tmp_path / "bet_roundtrip.npz"
-    est.Save(filename, saveTrainModelOut=True, saveTestModelOut=True, saveAllData=True)
+    est.Save(filename, saveTrainModelOut=True, savePredictModelOut=True, saveAllData=True)
     loaded = Estimator.Load(filename, model_fn, global_prior)
     np.testing.assert_allclose(np.asarray(loaded.ScoreTrainSamples(score_fn)), train_scores)
-    np.testing.assert_allclose(np.asarray(loaded.ScoreTestSamples(score_fn)), test_scores)
+    np.testing.assert_allclose(np.asarray(loaded.ScorePredictSamples(score_fn)), test_scores)
 
 
 def test_test_with_individual_likelihood():
     est = estimator()
     est.Train([0, 1, 2], likelihood_fn, method())
-    outputs = est.Test([3], likelihood_fn, method(), nGlobalSamples=2)
+    outputs = est.Predict([3], likelihood_fn, method(), nGlobalSamples=2)
     assert len(outputs) == 2
-    scores = np.asarray(est.ScoreTestSamples(score_fn))
+    scores = np.asarray(est.ScorePredictSamples(score_fn))
     assert scores.shape == (2, 8, 1)
     assert np.isfinite(scores).all()
 
@@ -82,8 +82,8 @@ def test_local_only_sample_count():
     est = Estimator({"x": x, "y": x}, local_model, ["z"], rngSeed=19)
     est.Train([0, 1, 2], likelihood_fn, method())
     assert est._GetNTrainSamples() == 8
-    est.Test([3], nGlobalSamples=2, nLocalZSamples=5)
-    assert np.asarray(est.ScoreTestSamples(score_fn)).shape == (2, 5, 1)
+    est.Predict([3], nGlobalSamples=2, nLocalZSamples=5)
+    assert np.asarray(est.ScorePredictSamples(score_fn)).shape == (2, 5, 1)
 
 
 def test_saved_local_zs_are_required_for_recomputed_train_scores(tmp_path):
@@ -111,6 +111,6 @@ def test_test_sample_alignment_with_multiple_individuals():
     y = x + jnp.array([0.1, -0.2, 0.3, -0.1, 0.2])
     est = Estimator({"x": x, "y": y}, model_fn, ["z"], global_prior, rngSeed=23)
     est.Train([0, 1, 2], likelihood_fn, method())
-    est.Test([3, 4], nGlobalSamples=3, nLocalZSamples=6, saveModelOut=True)
-    assert np.asarray(est.ScoreTestSamples(score_fn)).shape == (3, 6, 2)
-    assert np.asarray(est.ScoreTestSamples(score_fn, nSamples=2, rngSeed=44)).shape == (3, 2, 2)
+    est.Predict([3, 4], nGlobalSamples=3, nLocalZSamples=6, saveModelOut=True)
+    assert np.asarray(est.ScorePredictSamples(score_fn)).shape == (3, 6, 2)
+    assert np.asarray(est.ScorePredictSamples(score_fn, nSamples=2, rngSeed=44)).shape == (3, 2, 2)

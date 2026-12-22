@@ -71,7 +71,7 @@ The installer refuses to overwrite an existing `BET-Examples/` folder. Run an ex
 2. **Describe the system.** Write a function that predicts what happens when its parameters are known.
 3. **Describe what is unknown.** Specify which parameters are shared, which vary by individual, and how measurements differ from ideal predictions.
 4. **Learn from the group.** Use `Train` to estimate the population and individual parameters.
-5. **Predict for new individuals.** Use `Test` with or without their available measurements.
+5. **Predict for new individuals.** Use `Predict` with or without their available measurements.
 6. **Check the predictions.** Use scoring functions to compare predictions with observations held back from fitting.
 
 ## Core components
@@ -83,10 +83,10 @@ The installer refuses to overwrite an existing `BET-Examples/` folder. Run an ex
 | `GlobalPriorFn` | Describes plausible values for unknown shared parameters before fitting |
 | `localZNames` | Names the ways individuals can differ from one another |
 | `TrainLikelihoodFn` | Describes how training observations relate to model predictions |
-| `TestLikelihoodFn` | Describes how available observations from new individuals update their local latent z-scores |
+| `PredictLikelihoodFn` | Describes how available observations from new individuals update their local latent z-scores |
 | `Method` (`Nuts` / `Svi`) | Chooses how BET estimates unknown parameters from observations |
 | `Estimator` | Connects your model, data, and inference results |
-| `Train` / `Test` | Learns from the training group / predicts for new individuals |
+| `Train` / `Predict` | Learns from the training group / predicts for new individuals |
 | `ScoreFn` | Measures how well a prediction matches observations |
 
 ## Part 1: Core concepts
@@ -99,7 +99,7 @@ The installer refuses to overwrite an existing `BET-Examples/` folder. Run an ex
 
 *Measurements are imperfect.* Even a good model will not match every observation exactly. The **likelihood** describes how observations can differ from model predictions, including measurement noise. A **prior** describes plausible parameter values before those observations are used. BET combines the prior information with the measurements to estimate what values are plausible afterward; these updated estimates form the **posterior**.
 
-*Learning and predicting are different steps.* During `Train`, BET uses the selected individuals to learn the global parameters and each training individual's local latent z-scores. During `Test`, it predicts for individuals not included in training. Without their measurements, BET draws possible local latent z-scores from the learned population. With some measurements and a test likelihood, BET updates those z-scores for each new individual. The current `Test` workflow requires at least one named local z-score (`localZNames`); a model with only global parameters can be trained but cannot use `Test` directly. To assess prediction quality fairly, keep the observations you want to predict out of the fitting step.
+*Learning and predicting are different steps.* During `Train`, BET uses the selected individuals to learn the global parameters and each training individual's local latent z-scores. During `Predict`, it predicts for individuals not included in training. Without their measurements, BET draws possible local latent z-scores from the learned population. With some measurements and a prediction likelihood, BET updates those z-scores for each new individual. The current `Predict` workflow requires at least one named local z-score (`localZNames`); a model with only global parameters can be trained but cannot use `Predict` directly. To assess prediction quality fairly, keep the observations you want to predict out of the fitting step.
 
 *BET tracks uncertainty rather than returning only one answer.* Different plausible parameter values can produce different predictions. Samples from the fitted distribution let you examine that variation. Predictions of the underlying model are not automatically noisy future measurements; the observation model describes that additional variation.
 
@@ -113,12 +113,12 @@ To implement this workflow:
 4. Use `localZNames` for the individual differences you want BET to estimate. Inside `ModelFn`, transform these standardized effects into meaningful parameters such as growth rates.
 5. Define `TrainLikelihoodFn` to connect observations to predictions using distributions. If measurements are missing, mask them explicitly.
 6. Choose training individuals and an inference method, `Nuts(...)` or `Svi(...)`. Call `Train` and check whether the fitted model describes the data reasonably.
-7. Choose held-out individuals. Call `Test` for predictions from the population alone, or provide a test likelihood and inference method to update local z-scores using measurements available at prediction time.
-8. Define a scoring function and call `ScoreTrainSamples` or `ScoreTestSamples` to evaluate predictions. Keep track of which dimensions represent samples and which represent individuals.
+7. Choose held-out individuals. Call `Predict` for predictions from the population alone, or provide a prediction likelihood and inference method to update local z-scores using measurements available at prediction time.
+8. Define a scoring function and call `ScoreTrainSamples` or `ScorePredictSamples` to evaluate predictions. Keep track of which dimensions represent samples and which represent individuals.
 
 ### Automatic vectorization
 
-Write `ModelFn`, `TrainLikelihoodFn`, `TestLikelihoodFn`, and `ScoreFn` for one individual at a time. BET applies them across individuals and parameter samples using JAX vectorization, so you do not need to write those loops yourself. These functions should use JAX-compatible operations and avoid side effects. Vectorization enables efficient batched computation, although actual parallel execution depends on the operations and hardware.
+Write `ModelFn`, `TrainLikelihoodFn`, `PredictLikelihoodFn`, and `ScoreFn` for one individual at a time. BET applies them across individuals and parameter samples using JAX vectorization, so you do not need to write those loops yourself. These functions should use JAX-compatible operations and avoid side effects. Vectorization enables efficient batched computation, although actual parallel execution depends on the operations and hardware.
 
 Part 2 combines these steps in an analytically solvable tumor growth example. Later sections explain correlated local z-scores and inference-method configuration.
 
@@ -175,7 +175,7 @@ def GlobalPriorFn(dataShapes):
 def TrainLikelihoodFn(globalParams,localZs,data,modelOut):
     return {"tumorSize":(data["tumorSize"],dist.Normal(modelOut["tumorSize"],globalParams["sigma"]))}
 
-def TestLikelihoodFn(globalParams,localZs,data,modelOut):
+def PredictLikelihoodFn(globalParams,localZs,data,modelOut):
     nFit=3
     tumorSize=modelOut["tumorSize"]
     mask=jnp.arange(tumorSize.shape[-1])<nFit
@@ -185,7 +185,7 @@ def ScoreFn(modelOut,data):
     return jnp.mean(jnp.abs(modelOut["tumorSize"][3:]-data["tumorSize"][3:]))
 ```
 
-`ModelFn` and the likelihood functions operate on **one patient at a time**; BET handles vectorization. `TrainLikelihoodFn` uses all training measurements. `TestLikelihoodFn` masks the final five measurements so only the first three test measurements affect personalized inference. `ScoreFn` evaluates those five held-out measurements; it is not used for fitting.
+`ModelFn` and the likelihood functions operate on **one patient at a time**; BET handles vectorization. `TrainLikelihoodFn` uses all training measurements. `PredictLikelihoodFn` masks the final five measurements so only the first three test measurements affect personalized inference. `ScoreFn` evaluates those five held-out measurements; it is not used for fitting.
 
 #### Train the population
 
@@ -200,24 +200,24 @@ This is the **SVI** configuration from `2_SimpleExampleSvi.py`. The analytical m
 #### Predict before seeing test observations
 
 ```python
-est.Test(testDataIdxs=jnp.arange(5,10),TestLikelihoodFn=None,nGlobalSamples=None,nLocalZSamples=2000)
-noInferenceScores=est.ScoreTestSamples(ScoreFn=ScoreFn)
+est.Predict(predictDataIdxs=jnp.arange(5,10),PredictLikelihoodFn=None,nGlobalSamples=None,nLocalZSamples=2000)
+noInferenceScores=est.ScorePredictSamples(ScoreFn=ScoreFn)
 ```
 
-With no test likelihood, BET draws each test patient's local effect from the trained population. `nGlobalSamples=None` uses the median trained global state, so these examples do **not** propagate full global posterior uncertainty. `nLocalZSamples=2000` controls population-drawn local effects.
+With no prediction likelihood, BET draws each test patient's local effect from the trained population. `nGlobalSamples=None` uses the median trained global state, so these examples do **not** propagate full global posterior uncertainty. `nLocalZSamples=2000` controls population-drawn local effects.
 
 #### Personalize using three early observations
 
 ```python
-est.Test(testDataIdxs=jnp.arange(5,10),TestLikelihoodFn=TestLikelihoodFn,Method=bet.Svi,nGlobalSamples=None,printSummary=True)
-testSviScores=est.ScoreTestSamples(ScoreFn=ScoreFn)
+est.Predict(predictDataIdxs=jnp.arange(5,10),PredictLikelihoodFn=PredictLikelihoodFn,Method=bet.Svi,nGlobalSamples=None,printSummary=True)
+predictSviScores=est.ScorePredictSamples(ScoreFn=ScoreFn)
 
 print("Training score:",jnp.mean(trainScores))
-print("Test score, no inference:",jnp.mean(noInferenceScores))
-print("Test score, SVI:",jnp.mean(testSviScores))
+print("Predict score, no inference:",jnp.mean(noInferenceScores))
+print("Predict score, SVI:",jnp.mean(predictSviScores))
 ```
 
-Passing `bet.Svi` as a **class** reuses the saved SVI configuration, including `progressBar=False` in this example. In the NUTS script, the matching call uses `Method=bet.Nuts` and stores `testNutsScores`. Calling `Test` again replaces the estimator's current test state, but `noInferenceScores` remains available for comparison.
+Passing `bet.Svi` as a **class** reuses the saved SVI configuration, including `progressBar=False` in this example. In the NUTS script, the matching call uses `Method=bet.Nuts` and stores `predictNutsScores`. Calling `Predict` again replaces the estimator's current prediction state, but `noInferenceScores` remains available for comparison.
 
 The last five test measurements were not used for population training or test personalization. Comparing the two test scores therefore measures how much the first three observations helped predict later values. A lower error after personalization is plausible, but not guaranteed with a small synthetic sample. These are **latent-trajectory errors**, not full posterior predictive checks including future observation noise.
 
@@ -267,9 +267,9 @@ The runnable Save examples train this correlated model with either `bet.Nuts(...
 
 ## Part 4: Building blocks
 
-Parts 2 and 3 showed how to train a model, make predictions, and represent correlated differences between individuals. This part serves as a reference for the functions and arguments used in that workflow: how to configure an `Estimator`, run `Train` and `Test`, score predictions, and define the model, priors, and likelihoods they require.
+Parts 2 and 3 showed how to train a model, make predictions, and represent correlated differences between individuals. This part serves as a reference for the functions and arguments used in that workflow: how to configure an `Estimator`, run `Train` and `Predict`, score predictions, and define the model, priors, and likelihoods they require.
 
-### Core workflow: Estimator, Train, Test, and Score
+### Core workflow: Estimator, Train, Predict, and Score
 
 `Estimator(data, ModelFn, localZNames=None, GlobalPriorFn=None, lkjConcentration=2.0, rngSeed=None)` sets up the model:
 
@@ -290,18 +290,18 @@ Parts 2 and 3 showed how to train a model, make predictions, and represent corre
 - `saveLocalZs`: Whether to retain training local z-score samples (default `True`). For later training scores, retain either these draws or model outputs.
 - `saveModelOut`: Whether to retain model outputs for the training samples.
 
-`est.Test(testDataIdxs, TestLikelihoodFn=None, Method=None, nGlobalSamples=None, nLocalZSamples=2000, printSummary=False, rngSeed=None, saveModelOut=False)` makes predictions for test individuals:
+`est.Predict(predictDataIdxs, PredictLikelihoodFn=None, Method=None, nGlobalSamples=None, nLocalZSamples=2000, printSummary=False, rngSeed=None, saveModelOut=False)` makes predictions for test individuals:
 
-- `testDataIdxs`: Indices of the individuals to predict.
-- `TestLikelihoodFn(globalParams, localZs, data, modelOut)`: Optional function with the same return format as `TrainLikelihoodFn`, using available test observations to update local z-scores. Omit for population-only predictions.
-- `Method`: Inference method for that update, when a test likelihood is supplied; it can reuse saved configuration.
+- `predictDataIdxs`: Indices of the individuals to predict.
+- `PredictLikelihoodFn(globalParams, localZs, data, modelOut)`: Optional function with the same return format as `TrainLikelihoodFn`, using available test observations to update local z-scores. Omit for population-only predictions.
+- `Method`: Inference method for that update, when a prediction likelihood is supplied; it can reuse saved configuration.
 - `nGlobalSamples`: Number of sampled global parameter states used for testing; `None` uses the posterior median global state; a positive integer samples training posterior states.
 - `nLocalZSamples`: Number of local z-score draws per global state for population-only predictions.
 - `printSummary`: Whether to print an inference summary.
 - `rngSeed`: Optional seed for this test run.
 - `saveModelOut`: Whether to retain test model outputs.
 
-`est.ScoreTrainSamples(ScoreFn, nSamples=None, rngSeed=None)` and `est.ScoreTestSamples(ScoreFn, nSamples=None, rngSeed=None)` evaluate predictions:
+`est.ScoreTrainSamples(ScoreFn, nSamples=None, rngSeed=None)` and `est.ScorePredictSamples(ScoreFn, nSamples=None, rngSeed=None)` evaluate predictions:
 
 - `ScoreFn(modelOut, data)`: Compares one individual's model output with their data and returns a scalar or array. Training scores have axes (draw, training individual, score dimensions); test scores have axes (global draw, local draw, test individual, score dimensions).
 - `nSamples`: Optional number of posterior draws to score; `None` uses all available draws.
@@ -309,9 +309,9 @@ Parts 2 and 3 showed how to train a model, make predictions, and represent corre
 
 ### Additional API details
 
-**Models without local z-scores.** `Estimator` and `Train` support models without local z-scores, but `Test` currently requires at least one (`Test() requires at least one local Z`). Consequently, `ScoreTestSamples` is unavailable through that workflow.
+**Models without local z-scores.** `Estimator` and `Train` support models without local z-scores, but `Predict` currently requires at least one (`Predict() requires at least one local Z`). Consequently, `ScorePredictSamples` is unavailable through that workflow.
 
-**Saving and loading.** `est.Save(fileName, saveTrainLocalZs=True, saveTestLocalZs=True, saveTrainModelOut=False, saveTestModelOut=False, saveAllData=False)` saves the estimator state to a compressed file. With `fileName=None`, it returns the results as a dictionary instead. `Estimator.Load(fileName, ModelFn, GlobalPriorFn=None, data=None)` reconstructs the estimator; supply `data` unless it was saved. With `ModelFn=None`, it returns the saved record without reconstructing an estimator. See Part 6 for examples and persistence options.
+**Saving and loading.** `est.Save(fileName, saveTrainLocalZs=True, savePredictLocalZs=True, saveTrainModelOut=False, savePredictModelOut=False, saveAllData=False)` saves the estimator state to a compressed file. With `fileName=None`, it returns the results as a dictionary instead. `Estimator.Load(fileName, ModelFn, GlobalPriorFn=None, data=None)` reconstructs the estimator; supply `data` unless it was saved. With `ModelFn=None`, it returns the saved record without reconstructing an estimator. See Part 6 for examples and persistence options.
 
 **Custom methods.** `ValidateMethod(method)` checks whether a custom inference method implements BET's required interface. See **Advanced: Adding a custom inference method** at the end of the manual for implementation details.
 
@@ -325,7 +325,7 @@ After you define the model and observations, BET estimates plausible parameter v
 
 **SVI** takes a different approach: it fits a simpler probability distribution to approximate the range of plausible parameter values. It can be faster, although the approximation may miss some uncertainty. `Svi(numSteps=10000, numSamples=2000, stepSize=0.01, numParticles=1, progressBar=True, medianSamples=50, multivariate=False)` optimizes a variational approximation with Adam and an ELBO objective. `numSteps` is the number of optimization updates; `numSamples` controls approximate posterior draws generated after optimization; `stepSize` is Adam's learning rate; `numParticles` controls Monte Carlo particles for the ELBO; and `medianSamples` controls initialization. `multivariate=False` uses `AutoNormal`; `True` uses `AutoMultivariateNormal`, which can represent posterior covariance but may be expensive in large hierarchical models. `progressBar=True` is the default and displays optimization progress. With NumPyro's progress-bar execution path, assembling the loss history after optimization can add noticeable overhead, even when optimization itself is fast. Setting `progressBar=False` selects NumPyro's compiled execution path and can substantially reduce this overhead, at the cost of hiding live progress. The introductory and Save SVI examples explicitly disable the bar for this reason; for longer-running models, the default progress feedback may be more useful.
 
-**Method selection.** NUTS is often preferable when reliable posterior uncertainty is central and runtime is manageable. SVI can be faster for large problems, but an apparently stable loss curve does not establish calibrated uncertainty. Compare posterior predictive behavior and uncertainty against NUTS or simulated ground truth when feasible. You can pass a configured method, such as `Svi(numSteps=5000)`, directly to `Train` or `Test`. After loading a saved estimator, passing the method class (such as `Svi`) lets BET reuse its saved settings, if available.
+**Method selection.** NUTS is often preferable when reliable posterior uncertainty is central and runtime is manageable. SVI can be faster for large problems, but an apparently stable loss curve does not establish calibrated uncertainty. Compare posterior predictive behavior and uncertainty against NUTS or simulated ground truth when feasible. You can pass a configured method, such as `Svi(numSteps=5000)`, directly to `Train` or `Predict`. After loading a saved estimator, passing the method class (such as `Svi`) lets BET reuse its saved settings, if available.
 
 **Custom methods.** Developers can integrate algorithms beyond NUTS and SVI through BET's Method interface. See **Advanced: Adding a custom inference method** and `ValidateMethod`.
 
@@ -366,20 +366,20 @@ When `saveAllData=True`, the loader can reconstruct the estimator without separa
 The full signature is:
 
 ```python
-Save(fileName,saveTrainLocalZs=True,saveTestLocalZs=True,
-     saveTrainModelOut=False,saveTestModelOut=False,saveAllData=False)
+Save(fileName,saveTrainLocalZs=True,savePredictLocalZs=True,
+     saveTrainModelOut=False,savePredictModelOut=False,saveAllData=False)
 ```
 
 | Option | What it controls |
 | --- | --- |
 | `fileName` | Destination for the compressed `.npz` file; `None` returns an in-memory record. |
 | `saveTrainLocalZs` | Include training local-effect samples (default `True`). |
-| `saveTestLocalZs` | Include latest test local effects and associated global/Cholesky states (default `True`). |
+| `savePredictLocalZs` | Include latest test local effects and associated global/Cholesky states (default `True`). |
 | `saveTrainModelOut` | Include retained training model outputs, if available. |
-| `saveTestModelOut` | Include retained test model outputs, if available. |
+| `savePredictModelOut` | Include retained test model outputs, if available. |
 | `saveAllData` | Include original data so it need not be supplied on load. |
 
-The model-output options preserve outputs **already retained** by `Train(...,saveModelOut=True)` or `Test(...,saveModelOut=True)`; they do not generate missing predictions at save time. If local samples and model outputs are omitted, later scoring may be unavailable.
+The model-output options preserve outputs **already retained** by `Train(...,saveModelOut=True)` or `Predict(...,saveModelOut=True)`; they do not generate missing predictions at save time. If local samples and model outputs are omitted, later scoring may be unavailable.
 
 For inspection without reconstructing an estimator, `bet.Estimator.Load("fit.npz",ModelFn=None)` returns the saved record. Method names and constructor arguments are stored to reconstruct inference configuration; live NUTS or SVI engines are not serialized.
 
@@ -389,7 +389,7 @@ Individuals often have different numbers of measurements, and some measurements 
 
 ### Different numbers of measurements
 
-Use masks when entries have different observation counts, measurements are missing, or testing should reveal only part of a trajectory. A mask distinguishes *positions stored in an array* from *observations contributing to inference*. Held-out measurements can remain in the data for scoring while being excluded from the test likelihood.
+Use masks when entries have different observation counts, measurements are missing, or testing should reveal only part of a trajectory. A mask distinguishes *positions stored in an array* from *observations contributing to inference*. Held-out measurements can remain in the data for scoring while being excluded from the prediction likelihood.
 
 Pad each time series to a common length `T`. Store `time`, `y`, and a boolean `valid` mask as `[N, T]` arrays; padded positions are placeholders, not observations. Choose finite placeholder measurements that are safe for any transformations in your model; repeating the last valid measurement is often useful. Choose padded times separately to satisfy your solver's requirements: some solvers reject repeated times and need a strictly increasing grid. Exclude all padded positions from the likelihood.
 
@@ -413,7 +413,7 @@ def likelihood(global_params, local_zs, data, model_out):
 
 The model must produce finite predictions even at padded positions. Masking cannot make an intermediate `NaN` or infinity safe; multiplying a divergent log-probability by zero does not guarantee a finite gradient. Here the second individual's final measurement is a placeholder, and its padded time advances from 3 to 4 to keep the time array increasing. The validity mask excludes that position from inference. A real ODE model still needs a time grid compatible with its solver and finite predictions at padded positions.
 
-For partial-observation testing, use a separate mask such as `test_observed = valid & (time <= cutoff)`. Apply it in the test likelihood, but retain the original validity mask for scoring held-out observations. Ensure hidden measurements cannot enter the model through inputs or preprocessing.
+For partial-observation testing, use a separate mask such as `predict_observed = valid & (time <= cutoff)`. Apply it in the prediction likelihood, but retain the original validity mask for scoring held-out observations. Ensure hidden measurements cannot enter the model through inputs or preprocessing.
 
 ### Models defined by differential equations
 
@@ -440,7 +440,7 @@ A model can reproduce its training data yet predict poorly for new individuals. 
 
 ### Separate fitting, personalization, and evaluation
 
-Keep test individuals out of training. For each test individual, distinguish measurements available **at prediction time** from later outcomes reserved for evaluation. In the worked example, the first three measurements can update the individual's local z-scores, while the final five are held out for scoring. Neither the model inputs nor the test likelihood should expose those future outcomes during prediction.
+Keep test individuals out of training. For each test individual, distinguish measurements available **at prediction time** from later outcomes reserved for evaluation. In the worked example, the first three measurements can update the individual's local z-scores, while the final five are held out for scoring. Neither the model inputs nor the prediction likelihood should expose those future outcomes during prediction.
 
 Training scores answer a different question: how well does the fitted model describe individuals it learned from? They can reveal poor fit but are not an unbiased estimate of performance on new individuals. Population-only test scores measure prediction without individual observations; personalized test scores measure prediction after using the permitted early observations. Compare the latter two against the **same held-out outcomes** to assess the value of personalization.
 
@@ -483,7 +483,7 @@ For specific failures, use the checks below. See Part 4 for the API reference.
 
 **Local z-scores mistaken for physical parameters.** A local z-score has a standard-normal marginal prior and is not measured in units of growth rate, drug sensitivity, or observation noise. Specify each transformation to physical units explicitly, and document the resulting units.
 
-**Hidden test outcomes leaking into inference.** Keeping the full `y` array for scoring is safe only if the test likelihood masks unavailable outcomes and the mechanistic model does not read them. Check preprocessing, features, and masks to prevent future measurements from influencing predictions.
+**Hidden test outcomes leaking into inference.** Keeping the full `y` array for scoring is safe only if the prediction likelihood masks unavailable outcomes and the mechanistic model does not read them. Check preprocessing, features, and masks to prevent future measurements from influencing predictions.
 
 **Missing data and NaNs.** Masked observations still require finite values at points where JAX evaluates intermediate expressions. Use safe finite placeholders and keep ODE solver time grids valid even for padded observations.
 
@@ -537,7 +537,7 @@ method = MyMethod(nSamples=100)
 bet.ValidateMethod(method)
 ```
 
-`ValidateMethod` checks required callable signatures, saved constructor arguments, and printing hooks. It *does not execute `_Fit`*, inspect returned samples or shapes, or establish statistical correctness. Test those separately on small synthetic models and with posterior predictive checks.
+`ValidateMethod` checks required callable signatures, saved constructor arguments, and printing hooks. It *does not execute `_Fit`*, inspect returned samples or shapes, or establish statistical correctness. Predict those separately on small synthetic models and with posterior predictive checks.
 
 Optional features include:
 

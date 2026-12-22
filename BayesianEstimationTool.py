@@ -28,10 +28,10 @@ class Estimator():
         self._globalNames=None
         self._key=None if rngSeed is None else random.PRNGKey(rngSeed)
         self._ClearTrainState()
-        self._ClearTestState()
+        self._ClearPredictState()
 
     def Train(self,trainDataIdxs,TrainLikelihoodFn,Method,printSummary=False,rngSeed=None,saveLocalZs=True,saveModelOut=False):
-        Method=self._ResolveMethod(Method,test=False)
+        Method=self._ResolveMethod(Method,predict=False)
         self._ValidateTrain(trainDataIdxs,TrainLikelihoodFn,Method,printSummary,rngSeed,saveLocalZs,saveModelOut)
         self._SetTrainState(trainDataIdxs,TrainLikelihoodFn,Method)
         dataShapes={key:value.shape[1:] for key,value in self._data.items()}
@@ -43,27 +43,27 @@ class Estimator():
         self._trainCholesky=post.get("__cholesky__")
         if saveLocalZs: self._trainLocalZs=self._GetPost(post,"__localZ__")
         if saveModelOut: self._trainModelOut=self._GetPost(post,"__modelOutput__")
-        self._ClearTestState()
+        self._ClearPredictState()
         if printSummary: self._PrintMethodSummary(Method,result["output"],post,self._localZNames,self._globalNames,"--= Training posterior summary =--")
         jax.block_until_ready(post)
         self._ClearJAX()
         return result["output"]
 
-    def Test(self,testDataIdxs,TestLikelihoodFn=None,Method=None,nGlobalSamples=None,nLocalZSamples=2000,printSummary=False,rngSeed=None,saveModelOut=False):
-        if TestLikelihoodFn is not None: Method=self._ResolveMethod(Method,test=True)
-        self._ValidateTest(testDataIdxs,TestLikelihoodFn,Method,nGlobalSamples,nLocalZSamples,printSummary,rngSeed,saveModelOut)
-        self._SetTestState(testDataIdxs,TestLikelihoodFn,Method,nGlobalSamples,nLocalZSamples)
-        if TestLikelihoodFn is None:
-            result=self._TestNoEstimator(nGlobalSamples,nLocalZSamples,rngSeed,saveModelOut)
+    def Predict(self,predictDataIdxs,PredictLikelihoodFn=None,Method=None,nGlobalSamples=None,nLocalZSamples=2000,printSummary=False,rngSeed=None,saveModelOut=False):
+        if PredictLikelihoodFn is not None: Method=self._ResolveMethod(Method,predict=True)
+        self._ValidatePredict(predictDataIdxs,PredictLikelihoodFn,Method,nGlobalSamples,nLocalZSamples,printSummary,rngSeed,saveModelOut)
+        self._SetPredictState(predictDataIdxs,PredictLikelihoodFn,Method,nGlobalSamples,nLocalZSamples)
+        if PredictLikelihoodFn is None:
+            result=self._PredictNoEstimator(nGlobalSamples,nLocalZSamples,rngSeed,saveModelOut)
         else:
-            fitResults=self._TestMethod(TestLikelihoodFn,Method,nGlobalSamples,rngSeed,saveModelOut)
+            fitResults=self._PredictMethod(PredictLikelihoodFn,Method,nGlobalSamples,rngSeed,saveModelOut)
             if printSummary:
                 for i,fitResult in enumerate(fitResults):
-                    title="--= Testing posterior summary =--" if len(fitResults)==1 else f"--= Testing posterior summary {i+1} =--"
-                    if self._testGlobals:
+                    title="--= Predicting posterior summary =--" if len(fitResults)==1 else f"--= Predicting posterior summary {i+1} =--"
+                    if self._predictGlobals:
                         print(title)
                         print("Global parameter values:")
-                        for name,value in self._testGlobals.items(): print(f"  {name}: {np.asarray(value[i])}")
+                        for name,value in self._predictGlobals.items(): print(f"  {name}: {np.asarray(value[i])}")
                         title=None
                     self._PrintMethodSummary(Method,fitResult["output"],fitResult["samples"],self._localZNames,[],title)
             result=[fitResult["output"] for fitResult in fitResults]
@@ -84,23 +84,23 @@ class Estimator():
             else: modelOut=vmap( vmap(self._ModelFn,in_axes=(None,None,0)), in_axes=(0,None,None))(globalParams,{},data)
         return vmap( vmap(ScoreFn,in_axes=(0,0)), in_axes=(0,None))(modelOut,data)
 
-    def ScoreTestSamples(self,ScoreFn,nSamples=None,rngSeed=None):
-        self._ValidateScoreTestSamples(ScoreFn,nSamples,rngSeed)
-        if self._testModelOut is not None: nLocal=next(iter(self._testModelOut.values())).shape[1]
-        else: nLocal=next(iter(self._testLocalZs.values())).shape[1]
+    def ScorePredictSamples(self,ScoreFn,nSamples=None,rngSeed=None):
+        self._ValidateScorePredictSamples(ScoreFn,nSamples,rngSeed)
+        if self._predictModelOut is not None: nLocal=next(iter(self._predictModelOut.values())).shape[1]
+        else: nLocal=next(iter(self._predictLocalZs.values())).shape[1]
         if nSamples is None: idxs=jnp.arange(nLocal)
         else: idxs=self._GetRandomIndices( nSamples, nLocal, self._NextKey(rngSeed))
-        data=self._GetTestData()
-        if self._testModelOut is not None: modelOut={ name:value[:,idxs] for name,value in self._testModelOut.items() }
+        data=self._GetPredictData()
+        if self._predictModelOut is not None: modelOut={ name:value[:,idxs] for name,value in self._predictModelOut.items() }
         else:
-            localZs={ name:value[:,idxs] for name,value in self._testLocalZs.items() }
-            modelOut=self._RunModelSamples( self._testGlobals, localZs, data)
+            localZs={ name:value[:,idxs] for name,value in self._predictLocalZs.items() }
+            modelOut=self._RunModelSamples( self._predictGlobals, localZs, data)
         return vmap( vmap( vmap(ScoreFn,in_axes=(0,0)), in_axes=(0,None)), in_axes=(0,None))(modelOut,data)
 
-    def Save( self, fileName, saveTrainLocalZs=True, saveTestLocalZs=True, saveTrainModelOut=False, saveTestModelOut=False, saveAllData=False):
-        self._ValidateSave(fileName,saveTrainLocalZs,saveTestLocalZs,saveTrainModelOut,saveTestModelOut,saveAllData)
-        if fileName is None: return self._SaveRecord(saveTrainLocalZs,saveTestLocalZs,saveTrainModelOut,saveTestModelOut,saveAllData,flatten=False)
-        record=self._SaveRecord(saveTrainLocalZs,saveTestLocalZs,saveTrainModelOut,saveTestModelOut,saveAllData,flatten=True)
+    def Save( self, fileName, saveTrainLocalZs=True, savePredictLocalZs=True, saveTrainModelOut=False, savePredictModelOut=False, saveAllData=False):
+        self._ValidateSave(fileName,saveTrainLocalZs,savePredictLocalZs,saveTrainModelOut,savePredictModelOut,saveAllData)
+        if fileName is None: return self._SaveRecord(saveTrainLocalZs,savePredictLocalZs,saveTrainModelOut,savePredictModelOut,saveAllData,flatten=False)
+        record=self._SaveRecord(saveTrainLocalZs,savePredictLocalZs,saveTrainModelOut,savePredictModelOut,saveAllData,flatten=True)
         np.savez_compressed(fileName,**record)
 
     @classmethod
@@ -134,46 +134,46 @@ class Estimator():
     def _PrintSampleRow(self,label,vals):
         print(f"{label:<20} {np.mean(vals):>10.3f} {np.std(vals):>10.3f} {np.median(vals):>10.3f} {np.percentile(vals,2.5):>10.3f} {np.percentile(vals,97.5):>10.3f}")
 
-    def _TestMethod(self,TestLikelihoodFn,Method,nGlobalSamples=None,rngSeed=None,saveModelOut=False):
+    def _PredictMethod(self,PredictLikelihoodFn,Method,nGlobalSamples=None,rngSeed=None,saveModelOut=False):
         postKey,runKey=random.split(self._NextKey(rngSeed),2)
-        self._SetTestGlobals(nGlobalSamples,postKey)
-        testData=self._GetTestData()
+        self._SetPredictGlobals(nGlobalSamples,postKey)
+        predictData=self._GetPredictData()
         nGlobalSamples=1 if nGlobalSamples is None else nGlobalSamples
         runKeys=random.split(runKey,nGlobalSamples)
         results=[]
         localZPosts=[]
         modelOutPosts=[]
         for i in range(nGlobalSamples):
-            globs={name:value[i] for name,value in self._testGlobals.items()}
-            cholesky=None if self._testCholesky is None else self._testCholesky[i]
-            fitModel=functools.partial(self._RunMethodTest,TestLikelihoodFn,globs,cholesky,saveModelOut,**testData)
+            globs={name:value[i] for name,value in self._predictGlobals.items()}
+            cholesky=None if self._predictCholesky is None else self._predictCholesky[i]
+            fitModel=functools.partial(self._RunMethodPredict,PredictLikelihoodFn,globs,cholesky,saveModelOut,**predictData)
             samplePrefixes=("__localZ__",self._modelOutputPrefix) if saveModelOut else ("__localZ__",)
             result=Method._Fit(fitModel,runKeys[i],samplePrefixes)
             localZPosts.append(self._GetPost(result["samples"],"__localZ__"))
             if saveModelOut: modelOutPosts.append(self._GetPost(result["samples"],"__modelOutput__"))
             results.append(result)
-        self._testLocalZs={} if not localZPosts or not localZPosts[0] else {name:jnp.stack([p[name] for p in localZPosts]) for name in localZPosts[0]}
-        if saveModelOut: self._testModelOut={} if not modelOutPosts or not modelOutPosts[0] else {name:jnp.stack([p[name] for p in modelOutPosts]) for name in modelOutPosts[0]}
-        jax.block_until_ready((self._testLocalZs,self._testModelOut))
+        self._predictLocalZs={} if not localZPosts or not localZPosts[0] else {name:jnp.stack([p[name] for p in localZPosts]) for name in localZPosts[0]}
+        if saveModelOut: self._predictModelOut={} if not modelOutPosts or not modelOutPosts[0] else {name:jnp.stack([p[name] for p in modelOutPosts]) for name in modelOutPosts[0]}
+        jax.block_until_ready((self._predictLocalZs,self._predictModelOut))
         self._ClearJAX()
         return results
 
-    def _TestNoEstimator(self,nGlobalSamples,nLocalZSamples,rngSeed=None,saveModelOut=False):
+    def _PredictNoEstimator(self,nGlobalSamples,nLocalZSamples,rngSeed=None,saveModelOut=False):
         postKey,sampleKey=random.split(self._NextKey(rngSeed),2)
-        self._SetTestGlobals(nGlobalSamples,postKey)
+        self._SetPredictGlobals(nGlobalSamples,postKey)
         nGlobalSamples=1 if nGlobalSamples is None else nGlobalSamples
-        testData=self._GetTestData()
-        nTest=len(testData[next(iter(testData))])
+        predictData=self._GetPredictData()
+        nPredict=len(predictData[next(iter(predictData))])
         nLocal=len(self._localZNames)
         if nLocal>0:
-            localZs=random.normal(sampleKey,(nGlobalSamples,nLocalZSamples,nTest,nLocal))
+            localZs=random.normal(sampleKey,(nGlobalSamples,nLocalZSamples,nPredict,nLocal))
             if nLocal>1:
-                localZs=jnp.einsum("gspi,gji->gspj",localZs,self._testCholesky)
+                localZs=jnp.einsum("gspi,gji->gspj",localZs,self._predictCholesky)
             localZs={name:localZs[:,:,:,i] for i,name in enumerate(self._localZNames)}
         else: localZs={}
-        self._testLocalZs=localZs
+        self._predictLocalZs=localZs
         if saveModelOut:
-            self._testModelOut=self._RunModelSamples(self._testGlobals,self._testLocalZs,testData)
+            self._predictModelOut=self._RunModelSamples(self._predictGlobals,self._predictLocalZs,predictData)
 
     def _RunModelSamples(self,globalParams,localZs,data):
         return vmap( vmap( vmap(self._ModelFn,in_axes=(None,0,0)),in_axes=(None,0,None)),in_axes=(0,0,None))(globalParams,localZs,data)
@@ -210,7 +210,7 @@ class Estimator():
             for name,value in modelOut.items(): npo.deterministic(f"__modelOutput__{name}",value)
         self._ApplyLikelihoodFn(TrainLikelihoodFn,globalParams,localZs,modelData,modelOut)
 
-    def _GenLocalZsTesting(self,cholesky,dataSize):
+    def _GenLocalZsPredicting(self,cholesky,dataSize):
         nLocal=len(self._localZNames)
         localZsRaw=npo.sample("__localZRaw__",dist.Normal(0.0,1.0).expand((dataSize,nLocal)))
         localZs=localZsRaw
@@ -218,14 +218,14 @@ class Estimator():
             localZs=localZs @ cholesky.T
         return dict(zip(self._localZNames,localZs.T))
 
-    def _RunMethodTest(self,TestLikelihoodFn,globalParams,cholesky,saveOutput,**modelData):
+    def _RunMethodPredict(self,PredictLikelihoodFn,globalParams,cholesky,saveOutput,**modelData):
         dataLen=len(modelData[next(iter(modelData))])
-        localZs=self._GenLocalZsTesting(cholesky,dataLen) if self._localZNames else {}
+        localZs=self._GenLocalZsPredicting(cholesky,dataLen) if self._localZNames else {}
         for name,value in localZs.items(): npo.deterministic(f"__localZ__{name}",value)
         modelOut=vmap(self._ModelFn,in_axes=(None,0,0))(globalParams,localZs,modelData)
         if saveOutput:
             for name,value in modelOut.items(): npo.deterministic(f"__modelOutput__{name}",value)
-        self._ApplyLikelihoodFn(TestLikelihoodFn,globalParams,localZs,modelData,modelOut)
+        self._ApplyLikelihoodFn(PredictLikelihoodFn,globalParams,localZs,modelData,modelOut)
 
     def _ApplyLikelihoodFn(self,LikelihoodFn,globalParams,localZs,modelData,modelOut):
         likelihoods=vmap(LikelihoodFn,in_axes=(None,0,0,0))(globalParams,localZs,modelData,modelOut)
@@ -249,8 +249,8 @@ class Estimator():
     def _GetTrainData(self):
         return { k: v[jnp.asarray(self._trainDataIdxs)] for k, v in self._data.items() }
 
-    def _GetTestData(self):
-        return { k: v[jnp.asarray(self._testDataIdxs)] for k, v in self._data.items() }
+    def _GetPredictData(self):
+        return { k: v[jnp.asarray(self._predictDataIdxs)] for k, v in self._data.items() }
 
     def _GetNTrainSamples(self):
         if self._trainGlobals: return len(next(iter(self._trainGlobals.values())))
@@ -263,11 +263,11 @@ class Estimator():
         if isinstance(Fn, functools.partial): return Fn.func.__name__
         return getattr(Fn, "__name__", type(Fn).__name__)
 
-    def _ResolveMethod(self,Method,test=False):
+    def _ResolveMethod(self,Method,predict=False):
         if not inspect.isclass(Method): return Method
         params=None
-        if test and self._testParams is not None and self._testParams.get("mode")=="Method" and self._testParams.get("methodName") is not None:
-            params=self._testParams
+        if predict and self._predictParams is not None and self._predictParams.get("mode")=="Method" and self._predictParams.get("methodName") is not None:
+            params=self._predictParams
         elif self._trainParams is not None:
             params=self._trainParams
         if params is None: raise RuntimeError(f"{Method.__name__} was passed as a Method class, but no saved Method configuration is available.")
@@ -285,7 +285,7 @@ class Estimator():
         return ret
 
 
-    def _SaveRecord(self,saveTrainLocalZs=True,saveTestLocalZs=True,saveTrainModelOut=False,saveTestModelOut=False,saveAllData=False,flatten=True):
+    def _SaveRecord(self,saveTrainLocalZs=True,savePredictLocalZs=True,saveTrainModelOut=False,savePredictModelOut=False,saveAllData=False,flatten=True):
         record={}
         self._AddInfo(record,"meta",flatten,{
             "localZNames":np.asarray(self._localZNames,dtype=str),
@@ -293,18 +293,18 @@ class Estimator():
             "lkjConcentration":self._lkjConcentration,
             "modelFnName":self._modelFnName,
             "globalPriorFnName":self._globalPriorFnName})
-        self._AddInfo(record,"state",flatten,{"trainDataIdxs":self._trainDataIdxs,"testDataIdxs":self._testDataIdxs,"rngKey":self._key})
+        self._AddInfo(record,"state",flatten,{"trainDataIdxs":self._trainDataIdxs,"predictDataIdxs":self._predictDataIdxs,"rngKey":self._key})
         self._AddInfo(record,"trainParams",flatten,self._trainParams)
-        self._AddInfo(record,"testParams",flatten,self._testParams)
+        self._AddInfo(record,"predictParams",flatten,self._predictParams)
         self._AddInfo(record,"trainGlobals",flatten,self._trainGlobals)
         if self._trainCholesky is not None: record["trainCholesky"]=np.asarray(self._trainCholesky)
         if saveTrainLocalZs: self._AddInfo(record,"trainLocalZs",flatten,self._trainLocalZs)
-        if saveTestLocalZs and self._testLocalZs:
-            self._AddInfo(record,"testGlobals",flatten,self._testGlobals)
-            self._AddInfo(record,"testLocalZs",flatten,self._testLocalZs)
-            if self._testCholesky is not None: record["testCholesky"]=np.asarray(self._testCholesky)
+        if savePredictLocalZs and self._predictLocalZs:
+            self._AddInfo(record,"predictGlobals",flatten,self._predictGlobals)
+            self._AddInfo(record,"predictLocalZs",flatten,self._predictLocalZs)
+            if self._predictCholesky is not None: record["predictCholesky"]=np.asarray(self._predictCholesky)
         if saveTrainModelOut and self._trainModelOut is not None: self._AddInfo(record,"trainModelOut",flatten,self._trainModelOut)
-        if saveTestModelOut and self._testModelOut is not None: self._AddInfo(record,"testModelOut",flatten,self._testModelOut)
+        if savePredictModelOut and self._predictModelOut is not None: self._AddInfo(record,"predictModelOut",flatten,self._predictModelOut)
         if saveAllData: self._AddInfo(record,"data",flatten,self._data)
         return record
 
@@ -323,19 +323,19 @@ class Estimator():
             globalNames=meta.get("globalNames")
             framework._globalNames=None if globalNames is None else list(globalNames)
             framework._trainParams=cls._GetInfo(record,"trainParams") or None
-            framework._testParams=cls._GetInfo(record,"testParams") or None
+            framework._predictParams=cls._GetInfo(record,"predictParams") or None
             framework._trainGlobals={name:jnp.asarray(value) for name,value in cls._GetInfo(record,"trainGlobals").items()}
             framework._trainLocalZs={name:jnp.asarray(value) for name,value in cls._GetInfo(record,"trainLocalZs").items()}
             framework._trainCholesky=jnp.asarray(record["trainCholesky"]) if "trainCholesky" in record.files else None
-            framework._testGlobals={name:jnp.asarray(value) for name,value in cls._GetInfo(record,"testGlobals").items()}
-            framework._testLocalZs={name:jnp.asarray(value) for name,value in cls._GetInfo(record,"testLocalZs").items()}
-            framework._testCholesky=jnp.asarray(record["testCholesky"]) if "testCholesky" in record.files else None
+            framework._predictGlobals={name:jnp.asarray(value) for name,value in cls._GetInfo(record,"predictGlobals").items()}
+            framework._predictLocalZs={name:jnp.asarray(value) for name,value in cls._GetInfo(record,"predictLocalZs").items()}
+            framework._predictCholesky=jnp.asarray(record["predictCholesky"]) if "predictCholesky" in record.files else None
             trainModelOut=cls._GetInfo(record,"trainModelOut")
-            testModelOut=cls._GetInfo(record,"testModelOut")
+            predictModelOut=cls._GetInfo(record,"predictModelOut")
             framework._trainModelOut={name:jnp.asarray(value) for name,value in trainModelOut.items()} if trainModelOut else None
-            framework._testModelOut={name:jnp.asarray(value) for name,value in testModelOut.items()} if testModelOut else None
+            framework._predictModelOut={name:jnp.asarray(value) for name,value in predictModelOut.items()} if predictModelOut else None
             framework._trainDataIdxs=None if state.get("trainDataIdxs") is None else np.asarray(state["trainDataIdxs"])
-            framework._testDataIdxs=None if state.get("testDataIdxs") is None else np.asarray(state["testDataIdxs"])
+            framework._predictDataIdxs=None if state.get("predictDataIdxs") is None else np.asarray(state["predictDataIdxs"])
             framework._key=None if state.get("rngKey") is None else jnp.asarray(state["rngKey"])
             savedModelFnName=meta.get("modelFnName")
             currentModelFnName=framework._GetFnName(ModelFn)
@@ -426,14 +426,14 @@ class Estimator():
         self._CheckBool(printSummary,"printSummary"); self._CheckBool(saveLocalZs,"saveLocalZs"); self._CheckBool(saveModelOut,"saveModelOut")
         self._CheckRngAvailable(rngSeed)
 
-    def _ValidateTest(self,testDataIdxs,TestLikelihoodFn,Method,nGlobalSamples,nLocalZSamples,printSummary,rngSeed,saveModelOut):
-        if self._trainParams is None: raise RuntimeError("Train() must be run before Test().")
-        if not self._localZNames: raise RuntimeError("Test() requires at least one local Z.")
-        self._CheckIndices(testDataIdxs,len(self._data[next(iter(self._data))]),"testDataIdxs")
-        self._CheckCallable(TestLikelihoodFn,"TestLikelihoodFn",4,optional=True)
+    def _ValidatePredict(self,predictDataIdxs,PredictLikelihoodFn,Method,nGlobalSamples,nLocalZSamples,printSummary,rngSeed,saveModelOut):
+        if self._trainParams is None: raise RuntimeError("Train() must be run before Predict().")
+        if not self._localZNames: raise RuntimeError("Predict() requires at least one local Z.")
+        self._CheckIndices(predictDataIdxs,len(self._data[next(iter(self._data))]),"predictDataIdxs")
+        self._CheckCallable(PredictLikelihoodFn,"PredictLikelihoodFn",4,optional=True)
         if nGlobalSamples is not None: self._CheckPositiveInt(nGlobalSamples,"nGlobalSamples")
-        if TestLikelihoodFn is None:
-            if Method is not None: raise ValueError("Method must be None when TestLikelihoodFn is None.")
+        if PredictLikelihoodFn is None:
+            if Method is not None: raise ValueError("Method must be None when PredictLikelihoodFn is None.")
             self._CheckPositiveInt(nLocalZSamples,"nLocalZSamples")
         else: self._CheckMethod(Method,"Method")
         self._CheckBool(printSummary,"printSummary"); self._CheckBool(saveModelOut,"saveModelOut")
@@ -446,16 +446,16 @@ class Estimator():
             self._CheckPositiveInt(nSamples,"nSamples"); self._CheckRngAvailable(rngSeed)
         if self._trainModelOut is None and self._localZNames and not self._trainLocalZs: raise RuntimeError("ScoreTrainSamples() requires saved training local Zs or saved training model outputs when the model has local Zs.")
 
-    def _ValidateScoreTestSamples(self,ScoreFn,nSamples,rngSeed):
-        if self._testParams is None: raise RuntimeError("Test() must be run before ScoreTestSamples().")
-        if self._testModelOut is None and not self._testLocalZs: raise RuntimeError("ScoreTestSamples() requires saved test local Zs or saved test model outputs.")
+    def _ValidateScorePredictSamples(self,ScoreFn,nSamples,rngSeed):
+        if self._predictParams is None: raise RuntimeError("Predict() must be run before ScorePredictSamples().")
+        if self._predictModelOut is None and not self._predictLocalZs: raise RuntimeError("ScorePredictSamples() requires saved predict local Zs or saved predict model outputs.")
         self._CheckCallable(ScoreFn,"ScoreFn",2)
         if nSamples is not None:
             self._CheckPositiveInt(nSamples,"nSamples"); self._CheckRngAvailable(rngSeed)
 
-    def _ValidateSave(self,fileName,saveTrainLocalZs,saveTestLocalZs,saveTrainModelOut,saveTestModelOut,saveAllData):
+    def _ValidateSave(self,fileName,saveTrainLocalZs,savePredictLocalZs,saveTrainModelOut,savePredictModelOut,saveAllData):
         if fileName is not None and not isinstance(fileName,(str,os.PathLike)): raise TypeError("fileName must be a string, path-like object, or None.")
-        for value,name in ((saveTrainLocalZs,"saveTrainLocalZs"),(saveTestLocalZs,"saveTestLocalZs"),(saveTrainModelOut,"saveTrainModelOut"),(saveTestModelOut,"saveTestModelOut"),(saveAllData,"saveAllData")): self._CheckBool(value,name)
+        for value,name in ((saveTrainLocalZs,"saveTrainLocalZs"),(savePredictLocalZs,"savePredictLocalZs"),(saveTrainModelOut,"saveTrainModelOut"),(savePredictModelOut,"savePredictModelOut"),(saveAllData,"saveAllData")): self._CheckBool(value,name)
 
     @classmethod
     def _ValidateLoad(cls,fileName,ModelFn,GlobalPriorFn,data):
@@ -473,25 +473,25 @@ class Estimator():
         self._trainCholesky=None
         self._trainModelOut=None
 
-    def _SetTestState(self,testDataIdxs,TestLikelihoodFn,Method,nGlobalSamples,nLocalZSamples):
-        self._testParams={"mode":"NoMethod" if TestLikelihoodFn is None else "Method","nGlobalSamples":nGlobalSamples,"nLocalZSamples":nLocalZSamples if TestLikelihoodFn is None else None,"testLikelihoodName":self._GetFnName(TestLikelihoodFn),"methodName":None if Method is None else type(Method).__name__,"methodArgs":None if Method is None else Method._SaveArgs()}
-        self._testDataIdxs=testDataIdxs
-        self._testGlobals={}
-        self._testLocalZs={}
-        self._testCholesky=None
-        self._testModelOut=None
+    def _SetPredictState(self,predictDataIdxs,PredictLikelihoodFn,Method,nGlobalSamples,nLocalZSamples):
+        self._predictParams={"mode":"NoMethod" if PredictLikelihoodFn is None else "Method","nGlobalSamples":nGlobalSamples,"nLocalZSamples":nLocalZSamples if PredictLikelihoodFn is None else None,"predictLikelihoodName":self._GetFnName(PredictLikelihoodFn),"methodName":None if Method is None else type(Method).__name__,"methodArgs":None if Method is None else Method._SaveArgs()}
+        self._predictDataIdxs=predictDataIdxs
+        self._predictGlobals={}
+        self._predictLocalZs={}
+        self._predictCholesky=None
+        self._predictModelOut=None
 
-    def _SetTestGlobals(self,nGlobalSamples,RNGkey):
+    def _SetPredictGlobals(self,nGlobalSamples,RNGkey):
         if nGlobalSamples is None:
-            self._testGlobals={name:jnp.expand_dims(jnp.median(value,axis=0),axis=0) for name,value in self._trainGlobals.items()}
-            self._testCholesky=None if self._trainCholesky is None else jnp.expand_dims(jnp.median(self._trainCholesky,axis=0), axis=0)
+            self._predictGlobals={name:jnp.expand_dims(jnp.median(value,axis=0),axis=0) for name,value in self._trainGlobals.items()}
+            self._predictCholesky=None if self._trainCholesky is None else jnp.expand_dims(jnp.median(self._trainCholesky,axis=0), axis=0)
         else:
             nTrainSamples=self._GetNTrainSamples()
             if nTrainSamples==0:
                 raise RuntimeError("No saved training posterior draws are available for nGlobalSamples; save global parameters, local Zs, or Cholesky draws, or use nGlobalSamples=None.")
             idxs=self._GetRandomIndices(nGlobalSamples,nTrainSamples,RNGkey)
-            self._testGlobals={ name:value[idxs] for name,value in self._trainGlobals.items() }
-            self._testCholesky=None if self._trainCholesky is None else self._trainCholesky[idxs]
+            self._predictGlobals={ name:value[idxs] for name,value in self._trainGlobals.items() }
+            self._predictCholesky=None if self._trainCholesky is None else self._trainCholesky[idxs]
 
     @staticmethod
     def _CheckBool(value,name):
@@ -564,13 +564,13 @@ class Estimator():
         self._trainCholesky=None
         self._trainModelOut=None
 
-    def _ClearTestState(self):
-        self._testParams=None
-        self._testDataIdxs=None
-        self._testGlobals={}
-        self._testLocalZs={}
-        self._testCholesky=None
-        self._testModelOut=None
+    def _ClearPredictState(self):
+        self._predictParams=None
+        self._predictDataIdxs=None
+        self._predictGlobals={}
+        self._predictLocalZs={}
+        self._predictCholesky=None
+        self._predictModelOut=None
 
     def _ClearJAX(self):
         jax.clear_caches()

@@ -29,7 +29,7 @@ def test_training_requires_valid_indices():
 def test_test_requires_training():
     est = make_estimator()
     with pytest.raises(RuntimeError, match="Train"):
-        est.Test([0])
+        est.Predict([0])
 
 
 def test_score_requires_training():
@@ -41,7 +41,7 @@ def test_score_requires_training():
 def test_test_requires_local_z():
     est = make_estimator(local_zs=())
     with pytest.raises(RuntimeError, match="Train"):
-        est.Test([0])
+        est.Predict([0])
 
 
 def test_method_constructor_rejects_invalid_parameters():
@@ -74,7 +74,7 @@ def test_untrained_save_load_roundtrip(tmp_path):
     original.Save(path, saveAllData=True)
     restored = Estimator.Load(path, model_fn)
     assert restored._trainParams is None
-    assert restored._testParams is None
+    assert restored._predictParams is None
     np.testing.assert_array_equal(np.asarray(restored._data["x"]), np.arange(5.0))
     assert restored._localZNames == ["z"]
 
@@ -92,4 +92,4 @@ def test_save_without_data_requires_explicit_data_on_load(tmp_path):
 def test_missing_posterior_draws_error_is_actionable():
     est = make_estimator()
     with pytest.raises(RuntimeError, match="No saved training posterior draws"):
-        est._SetTestGlobals(2, None)
+        est._SetPredictGlobals(2, None)
