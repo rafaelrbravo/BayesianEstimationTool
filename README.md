@@ -67,7 +67,7 @@ See the manual for the minimal model and training examples.
 
 ### Current development priorities — 2026-12-22
 
-- **Predict API:** rename the indexed Test API and associated state to Predict throughout the package. Next, extend `Predict(predictData, ...)` to accept either integer indices or an external dictionary (single individual or batch). Preserve training data and population posterior. Saved-record compatibility and external-data scoring remain to be verified.
+- **Estimate API:** use `Train` for population learning and `Estimate` for individual inference, consistent with the Estimator class and BayesianEstimationTool name. The indexed API has been renamed from Test to Predict in source; next rename Predict API identifiers and associated state to Estimate, then extend `Estimate(estimateData, ...)` to accept integer indices or an external dictionary (single individual or batch). Preserve training data and population posterior. Verify regression tests, documentation PDFs, and saved-record compatibility.
 - **SVI performance:** retain progress bars by default. Historical profiling of the simple 10,000-step tutorial found approximately 11 seconds of NumPyro loss-history stacking overhead after the progress bar; disabling it reduced combined train/test SVI run time from about 28 to 5 seconds with essentially unchanged scores in that test. Use `progressBar=False` for unusually fast analytical examples, not as general advice. Diagnostic monkeypatches are not production code.
 - **Verification:** inspect current source, tests, documentation and workflow results before changing APIs or publishing. Historical release and PDF-build status is not a substitute for current verification.
 
