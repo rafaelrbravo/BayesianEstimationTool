@@ -132,5 +132,14 @@ def test_external_estimation_data(tmp_path):
     est.Save(path, saveTrainData=True, saveEstimateData=True)
     loaded = Estimator.Load(path, model_fn, global_prior)
     np.testing.assert_allclose(loaded.ScoreEstimateSamples(score_fn), scores)
+    est.Save(path, saveTrainData=True)
+    loaded = Estimator.Load(path, model_fn, global_prior, estimateData=batch)
+    np.testing.assert_allclose(loaded.ScoreEstimateSamples(score_fn), scores)
+    with pytest.raises(ValueError, match="individual count"):
+        Estimator.Load(path, model_fn, global_prior, estimateData={"x": jnp.array(5.), "y": jnp.array(5.)})
     est.Estimate([0], nLocalZSamples=5)
     assert est._estimateData is None
+    est.Train(likelihood_fn, method())
+    est.Save(path, saveTrainData=True)
+    with pytest.raises(ValueError, match="no estimation"):
+        Estimator.Load(path, model_fn, global_prior, estimateData=batch)

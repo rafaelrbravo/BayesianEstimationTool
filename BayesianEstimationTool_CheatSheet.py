@@ -78,8 +78,8 @@ FUNCTIONS = [
         'Writes compressed `.npz` state, or returns a nested record when **fileName=None**. Saved metadata includes method class names and constructor arguments so the estimation setup can be reconstructed without serializing method machinery. Functions are not serialized.',
     ),
     (
-        'Estimator.Load(fileName, *ModelFn*, *GlobalPriorFn*, *data*) -> Estimator | record{}',
-        'Loads saved state. With **ModelFn=None**, returns the saved record without reconstructing an Estimator. Otherwise model functions are supplied explicitly; **data** is required unless the data were saved with `saveTrainData=True`.',
+        'Estimator.Load(fileName, *ModelFn*, *GlobalPriorFn*, *data*, *estimateData*) -> Estimator | record{}',
+        'Loads saved state. With **ModelFn=None**, returns the saved record without reconstructing an Estimator. Otherwise model functions are supplied explicitly; **data** is required unless the data were saved with `saveTrainData=True`. Supply **estimateData** to restore omitted external estimation data; it must match the saved individual count and order.',
     ),
     (
         'Nuts(numWarmup=2000, numSamples=2000, numChains=4, acceptProb=0.95, denseMass=False, medianSamples=50) -> Nuts',

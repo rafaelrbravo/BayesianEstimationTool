@@ -51,12 +51,7 @@ class Estimator():
         return result["output"]
 
     def Estimate(self,estimateData,EstimateLikelihoodFn=None,Method=None,nGlobalSamples=None,nLocalZSamples=2000,printSummary=False,rngSeed=None,saveModelOut=False):
-        if isinstance(estimateData,dict):
-            if estimateData.keys()!=self._data.keys(): raise ValueError("estimateData must match the original data keys.")
-            if all(isinstance(v,(np.ndarray,jax.Array)) and v.ndim==self._data[k].ndim-1 for k,v in estimateData.items()):
-                estimateData={k:jnp.expand_dims(v,0) for k,v in estimateData.items()}
-            self._CheckModelData(estimateData)
-            if any(v.ndim!=self._data[k].ndim for k,v in estimateData.items()): raise ValueError("estimateData must consistently represent a single individual or a batch.")
+        if isinstance(estimateData,dict): estimateData=self._NormalizeEstimateData(estimateData)
         if EstimateLikelihoodFn is not None: Method=self._ResolveMethod(Method,estimate=True)
         self._ValidateEstimate(estimateData,EstimateLikelihoodFn,Method,nGlobalSamples,nLocalZSamples,printSummary,rngSeed,saveModelOut)
         self._SetEstimateState(estimateData,EstimateLikelihoodFn,Method,nGlobalSamples,nLocalZSamples)
@@ -111,12 +106,14 @@ class Estimator():
         np.savez_compressed(fileName,**record)
 
     @classmethod
-    def Load(cls, fileName, ModelFn, GlobalPriorFn=None, data=None):
+    def Load(cls, fileName, ModelFn, GlobalPriorFn=None, data=None, estimateData=None):
         cls._ValidateLoad(fileName,ModelFn,GlobalPriorFn,data)
         fileName = Path(fileName)
         if fileName.suffix.lower() != ".npz": fileName = fileName.with_name(fileName.name + ".npz")
-        if ModelFn is None: return cls._LoadToDict(fileName)
-        return cls._Load(fileName,ModelFn,GlobalPriorFn,data)
+        if ModelFn is None:
+            if estimateData is not None: raise ValueError("estimateData requires a reconstructed Estimator.")
+            return cls._LoadToDict(fileName)
+        return cls._Load(fileName,ModelFn,GlobalPriorFn,data,estimateData)
 
     def _PrintMethodSummary(self,Method,output,samples,localZNames,globalNames,title=None):
         mode=getattr(Method,"_printMode",None)
@@ -256,6 +253,15 @@ class Estimator():
     def _GetTrainData(self):
         return { k: v[jnp.asarray(self._trainDataIdxs)] for k, v in self._data.items() }
 
+    def _NormalizeEstimateData(self,estimateData):
+        if not isinstance(estimateData,dict): raise TypeError("estimateData must be a dictionary.")
+        if estimateData.keys()!=self._data.keys(): raise ValueError("estimateData must match the original data keys.")
+        if all(isinstance(v,(np.ndarray,jax.Array)) and v.ndim==self._data[k].ndim-1 for k,v in estimateData.items()):
+            estimateData={k:jnp.expand_dims(v,0) for k,v in estimateData.items()}
+        self._CheckModelData(estimateData)
+        if any(v.ndim!=self._data[k].ndim for k,v in estimateData.items()): raise ValueError("estimateData must consistently represent a single individual or a batch.")
+        return estimateData
+
     def _GetEstimateData(self):
         if self._estimateData is not None: return self._estimateData
         if self._estimateDataIdxs is None: raise ValueError("Estimation data is unavailable; it may not have been saved.")
@@ -302,7 +308,7 @@ class Estimator():
             "lkjConcentration":self._lkjConcentration,
             "modelFnName":self._modelFnName,
             "globalPriorFnName":self._globalPriorFnName})
-        self._AddInfo(record,"state",flatten,{"trainDataIdxs":self._trainDataIdxs,"estimateDataIdxs":self._estimateDataIdxs,"rngKey":self._key})
+        self._AddInfo(record,"state",flatten,{"trainDataIdxs":self._trainDataIdxs,"estimateDataIdxs":self._estimateDataIdxs,"nEstimate":None if self._estimateParams is None else self._estimateParams.get("nEstimate"),"rngKey":self._key})
         self._AddInfo(record,"trainParams",flatten,self._trainParams)
         self._AddInfo(record,"estimateParams",flatten,self._estimateParams)
         self._AddInfo(record,"trainGlobals",flatten,self._trainGlobals)
@@ -319,7 +325,7 @@ class Estimator():
         return record
 
     @classmethod
-    def _Load(cls,fileName,ModelFn,GlobalPriorFn=None,data=None):
+    def _Load(cls,fileName,ModelFn,GlobalPriorFn=None,data=None,estimateData=None):
         with np.load(fileName,allow_pickle=False) as record:
             meta=cls._GetInfo(record,"meta")
             state=cls._GetInfo(record,"state")
@@ -347,6 +353,19 @@ class Estimator():
             framework._trainDataIdxs=None if state.get("trainDataIdxs") is None else np.asarray(state["trainDataIdxs"])
             framework._estimateData=cls._GetInfo(record,"estimateData") or None
             framework._estimateDataIdxs=None if state.get("estimateDataIdxs") is None else np.asarray(state["estimateDataIdxs"])
+            if estimateData is not None:
+                if framework._estimateParams is None: raise ValueError("Cannot supply estimateData when no estimation was saved.")
+                estimateData=framework._NormalizeEstimateData(estimateData)
+                nEstimate=state.get("nEstimate")
+                if nEstimate is None:
+                    if framework._estimateDataIdxs is not None: nEstimate=len(framework._estimateDataIdxs)
+                    elif framework._estimateData is not None: nEstimate=len(next(iter(framework._estimateData.values())))
+                    elif framework._estimateLocalZs: nEstimate=next(iter(framework._estimateLocalZs.values())).shape[2]
+                    elif framework._estimateModelOut: nEstimate=next(iter(framework._estimateModelOut.values())).shape[2]
+                if nEstimate is None: raise ValueError("Cannot verify the number of saved estimation individuals.")
+                if len(next(iter(estimateData.values())))!=nEstimate: raise ValueError("estimateData must match the saved estimation individual count.")
+                framework._estimateData=estimateData
+                framework._estimateDataIdxs=None
             framework._key=None if state.get("rngKey") is None else jnp.asarray(state["rngKey"])
             savedModelFnName=meta.get("modelFnName")
             currentModelFnName=framework._GetFnName(ModelFn)
@@ -488,6 +507,7 @@ class Estimator():
         self._estimateParams={"mode":"NoMethod" if EstimateLikelihoodFn is None else "Method","nGlobalSamples":nGlobalSamples,"nLocalZSamples":nLocalZSamples if EstimateLikelihoodFn is None else None,"estimateLikelihoodName":self._GetFnName(EstimateLikelihoodFn),"methodName":None if Method is None else type(Method).__name__,"methodArgs":None if Method is None else Method._SaveArgs()}
         self._estimateDataIdxs=None if isinstance(estimateData,dict) else estimateData
         self._estimateData=estimateData if isinstance(estimateData,dict) else None
+        self._estimateParams["nEstimate"]=len(next(iter(estimateData.values()))) if isinstance(estimateData,dict) else len(estimateData)
         self._estimateGlobals={}
         self._estimateLocalZs={}
         self._estimateCholesky=None
