@@ -57,6 +57,22 @@ For editable development from a source checkout, run `python -m pip install -e .
 
 See the manual for the minimal model and training examples.
 
+## Project organization and development checkpoint
+
+- The manual and runnable examples are the authoritative API guidance; keep them synchronized using `tests/check_manual_examples.py`.
+- Keep installation instructions and citation version-independent. Bundle synthetic examples and Markdown/PDF documentation in distributions.
+- `.github/workflows/release.yml` handles distribution builds and tag-based publishing; manual builds are for validation. Verify release assets and PyPI publication before declaring a release complete.
+- Documentation PDF refresh is the sole automated PDF writer; cancel superseded validation builds, but do not interrupt release publication.
+- Paper-specific propofol and PSA research belongs in [PatientPrediction](https://github.com/rafaelrbravo/PatientPrediction), not the BET package.
+
+### Current development priorities — 2026-12-22
+
+- **Next API extension:** retain `Train` and `Test` unchanged. Add a separate `Predict` method accepting a new data dictionary rather than indices into existing estimator data. Reuse inference machinery where appropriate, including conditioning on available observations. Exact signature, output/state semantics and scoring integration remain to be designed against the live implementation.
+- **SVI performance:** retain progress bars by default. Historical profiling of the simple 10,000-step tutorial found approximately 11 seconds of NumPyro loss-history stacking overhead after the progress bar; disabling it reduced combined train/test SVI run time from about 28 to 5 seconds with essentially unchanged scores in that test. Use `progressBar=False` for unusually fast analytical examples, not as general advice. Diagnostic monkeypatches are not production code.
+- **Verification:** inspect current source, tests, documentation and workflow results before changing APIs or publishing. Historical release and PDF-build status is not a substitute for current verification.
+
+This README is the project index and development checkpoint. Consolidate current decisions and unresolved work here; keep detailed technical guidance in the manual, examples and tests.
+
 ## How to cite
 
 If you use BET in your research, please cite:
