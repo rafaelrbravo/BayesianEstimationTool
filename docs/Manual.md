@@ -1,6 +1,6 @@
 # BayesianEstimationTool Manual
 
-BayesianEstimationTool (BET) helps you learn from a group of related individuals and make predictions for someone new <!--this first sentence should be more generic and descriptive-->. An **individual** (also called an *entry* in some API descriptions) might be a patient, an experiment, or a simulated system. This manual uses individual for all three; the examples happen to use people. You provide a model of how the system works and the measurements you have collected; BET estimates its unknown parameters and helps you test its predictions.
+BayesianEstimationTool (BET) is a framework for hierarchical Bayesian parameter estimation and prediction in models of related systems. An **individual** (also called an *entry* in some API descriptions) might be a patient, an experiment, or a simulated system. This manual uses individual for all three; the examples happen to use people. You provide a model of how the system works and the measurements you have collected; BET estimates its unknown parameters and helps you test its predictions.
 
 Imagine measuring how quickly tumors grow in several patients. The same growth equation might describe every patient, but each patient's growth rate can differ. If you estimate each rate separately, a patient with only one or two measurements gives you little information. BET instead learns from the whole group: what growth rates are typical, how much they vary, and what the measurements tell us about each patient.
 
@@ -40,7 +40,7 @@ After installing a BET build that includes bundled resources, run:
 python -m BayesianEstimationTool.ExampleInstaller
 ```
 
-This creates a `BET-Examples/` folder in your current directory containing the six runnable Python examples and a `Documentation/` subfolder with Markdown and PDF versions of the manual and cheatsheet. For example:
+This creates a `BET-Examples/` folder in your current directory containing the seven runnable Python examples and a `Documentation/` subfolder with Markdown and PDF versions of the manual and cheatsheet. For example:
 
 ```text
 BET-Examples/
@@ -50,6 +50,7 @@ BET-Examples/
     4_LoadExampleNuts.py
     5_SaveExampleSvi.py
     6_LoadExampleSvi.py
+    7_SeparateDataExampleSvi.py
     Documentation/
         Manual.md
         Manual.pdf
@@ -292,7 +293,12 @@ Parts 2 and 3 showed how to train a model, make predictions, and represent corre
 
 `est.Estimate(estimateData, EstimateLikelihoodFn=None, Method=None, nGlobalSamples=None, nLocalZSamples=2000, printSummary=False, rngSeed=None, saveModelOut=False)` makes predictions for test individuals:
 
-- `estimateData`: Integer indices into the original dataset, or a dictionary with matching keys containing one individual or a batch. Single individuals are automatically batched.
+- `estimateData`: Selects the individuals for estimation in one of three ways:
+  - A one-dimensional sequence of integer indices into the original dataset, e.g. `jnp.arange(5,10)`.
+  - A dictionary of arrays for one individual, with no leading individual axis, e.g. `{k: v[5] for k, v in data.items()}`.
+  - A dictionary of arrays for multiple individuals, with a shared leading individual axis, e.g. `{k: v[5:] for k, v in data.items()}`.
+
+  External dictionaries must have the same keys as the original dataset. BET distinguishes single individuals from batches by comparing array ranks with the original data: each single-individual array has one fewer dimension, while batched arrays have the same rank. Single individuals are automatically given a leading axis of size one. All three forms use the same estimation and scoring machinery without replacing the original training data. See `Examples/7_SeparateDataExampleSvi.py` for the separate-dataset counterpart to `Examples/2_SimpleExampleSvi.py`.
 - `EstimateLikelihoodFn(globalParams, localZs, data, modelOut)`: Optional function with the same return format as `TrainLikelihoodFn`, using available test observations to update local z-scores. Omit for population-only predictions.
 - `Method`: Inference method for that update, when a prediction likelihood is supplied; it can reuse saved configuration.
 - `nGlobalSamples`: Number of sampled global parameter states used for testing; `None` uses the posterior median global state; a positive integer samples training posterior states.
