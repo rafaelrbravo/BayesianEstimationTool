@@ -123,6 +123,11 @@ def test_external_estimation_data(tmp_path):
     expected = np.asarray(est.ScoreEstimateSamples(score_fn))
     est.Estimate({"x": jnp.array(3.), "y": jnp.array(2.9)}, nLocalZSamples=5, rngSeed=42)
     np.testing.assert_allclose(est.ScoreEstimateSamples(score_fn), expected)
+    single = {"x": jnp.array(3.), "y": jnp.array(2.9)}
+    single_path = tmp_path / "single.npz"
+    est.Save(single_path, saveTrainData=True)
+    loaded = Estimator.Load(single_path, model_fn, global_prior, estimateData=single)
+    np.testing.assert_allclose(loaded.ScoreEstimateSamples(score_fn), expected)
     batch = {"x": jnp.array([5., 6.]), "y": jnp.array([5., 6.])}
     est.Estimate(batch, nLocalZSamples=5)
     scores = np.asarray(est.ScoreEstimateSamples(score_fn))
