@@ -256,6 +256,7 @@ class Estimator():
     def _NormalizeEstimateData(self,estimateData):
         if not isinstance(estimateData,dict): raise TypeError("estimateData must be a dictionary.")
         if estimateData.keys()!=self._data.keys(): raise ValueError("estimateData must match the original data keys.")
+        estimateData={k:jnp.asarray(v) if isinstance(v,(int,float,complex,bool,np.number,np.bool_)) else v for k,v in estimateData.items()}
         if all(isinstance(v,(np.ndarray,jax.Array)) and v.ndim==self._data[k].ndim-1 for k,v in estimateData.items()):
             estimateData={k:jnp.expand_dims(v,0) for k,v in estimateData.items()}
         self._CheckModelData(estimateData)
