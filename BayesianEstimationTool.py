@@ -308,7 +308,7 @@ class Estimator():
             "lkjConcentration":self._lkjConcentration,
             "modelFnName":self._modelFnName,
             "globalPriorFnName":self._globalPriorFnName})
-        self._AddInfo(record,"state",flatten,{"trainDataIdxs":self._trainDataIdxs,"estimateDataIdxs":self._estimateDataIdxs,"nEstimate":None if self._estimateParams is None else self._estimateParams.get("nEstimate"),"rngKey":self._key})
+        self._AddInfo(record,"state",flatten,{"trainDataIdxs":self._trainDataIdxs,"estimateDataIdxs":self._estimateDataIdxs,"rngKey":self._key})
         self._AddInfo(record,"trainParams",flatten,self._trainParams)
         self._AddInfo(record,"estimateParams",flatten,self._estimateParams)
         self._AddInfo(record,"trainGlobals",flatten,self._trainGlobals)
@@ -356,7 +356,7 @@ class Estimator():
             if estimateData is not None:
                 if framework._estimateParams is None: raise ValueError("Cannot supply estimateData when no estimation was saved.")
                 estimateData=framework._NormalizeEstimateData(estimateData)
-                nEstimate=state.get("nEstimate")
+                nEstimate=framework._estimateParams.get("nEstimate")
                 if nEstimate is None:
                     if framework._estimateDataIdxs is not None: nEstimate=len(framework._estimateDataIdxs)
                     elif framework._estimateData is not None: nEstimate=len(next(iter(framework._estimateData.values())))
